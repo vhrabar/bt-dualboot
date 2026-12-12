@@ -100,12 +100,15 @@ def cli_result(cmd_opts, sudo=False, fake_time=None, launcher=None):
         cmd = f"eval $({python_libfaketime}); FAKETIME='{fake_time}' {' '.join(cmd)}"
         cmd = ["sh", "-c", cmd]
 
+    width_env = {"COLUMNS": "80"}
+
     if sudo is True:
-        cmd = ["sudo", "PYTHONDONTWRITEBYTECODE=1", *cmd]
+        cmd = ["sudo", "PYTHONDONTWRITEBYTECODE=1", *[f"{k}={v}" for k, v in width_env.items()], *cmd]
 
     res = subprocess.run(
         cmd,
         capture_output=True,
+        env={**os.environ, **width_env},
     )
 
     stdout = res.stdout.decode(sys.stdout.encoding)
