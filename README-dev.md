@@ -89,9 +89,10 @@ At the same time advanced users should be able to operate with details.
 In order to sync bluetooth pairing keys from Linux to Windows application should:
 
 * `bt_dualboot.windows_registry`: be able read/write windows registry hive file (candidate to be decoupled into separate package)
-* `bt_dualboot.bt_windows`: represent data from windows registry as `BluetoothDevice`
-* `bt_dualboot.bt_linux`: be able read and represet bluetooth devices configuration from linux
-* `bt_dualboot.bt_sync_manager`: orchestrate data and processes
+* `bt_dualboot.key_store`: the `KeyStore` interface (`get_devices`, `write`, `backup`) every key location implements
+* `bt_dualboot.bt_windows`: represent data from windows registry as `BluetoothDevice` and serialize keys back (`WindowsKeyStore`)
+* `bt_dualboot.bt_linux`: be able read and represet bluetooth devices configuration from linux (`LinuxKeyStore`)
+* `bt_dualboot.bt_sync_manager`: orchestrate data and processes: `BtSyncManager(source, target)` pushes keys between two key stores
 * (sugar) `bt_dualboot.win_mount`: be able locate mounted windows partition
 
 By design the same core should be reused by:

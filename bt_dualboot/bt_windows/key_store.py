@@ -2,6 +2,7 @@ from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.key_store import KeyStore
 
 from .devices import get_devices
+from .serialize import devices_to_import_dict
 
 
 class WindowsKeyStore(KeyStore):
@@ -24,13 +25,10 @@ class WindowsKeyStore(KeyStore):
 
         !updates Windows Hive file
 
-        Classic devices of one adapter share a registry section: their values are merged,
-        so each device is written instead of overwriting the previous one.
+        Raises:
+            RegistryError
         """
-        for_import = {}
-        for device in devices:
-            sec_key, value = device.for_win_import()
-            for_import.setdefault(sec_key, {}).update(value)
+        for_import = devices_to_import_dict(devices)
 
         if dry_run is not True:
             self.windows_registry.import_dict(for_import)
