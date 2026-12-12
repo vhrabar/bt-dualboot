@@ -1,0 +1,9 @@
+[General]
+Name=Bad EDiv
+
+[LongTermKey]
+Key=B1000000000002B1000000000002B100
+Authenticated=0
+EncSize=16
+EDiv=abc
+Rand=0

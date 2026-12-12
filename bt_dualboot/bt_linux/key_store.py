@@ -1,9 +1,10 @@
 import os
+import sys
 
 from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.key_store import KeyStore
 
-from .devices import get_adapters_macs, get_adapters_paths, get_devices, get_devices_paths
+from .devices import get_adapters_macs, get_adapters_paths, get_devices_paths, read_devices
 
 RELATIVE_BT_DIR = os.path.join("var", "lib", "bluetooth")
 
@@ -22,6 +23,7 @@ class LinuxKeyStore(KeyStore):
         """
         self.root = root
         self.bt_dir = bt_dir if bt_dir is not None else os.path.join(root, RELATIVE_BT_DIR)
+        self._warned_paths = set()
 
     def get_adapters_macs(self):
         return get_adapters_macs(self.bt_dir)
@@ -33,7 +35,17 @@ class LinuxKeyStore(KeyStore):
         return get_devices_paths(self.bt_dir)
 
     def get_devices(self):
-        return get_devices(self.bt_dir)
+        """
+        Returns:
+            list<BluetoothDevice>: readable devices; each skipped one is warned about on stderr,
+                once per store, though a sync reads the devices several times
+        """
+        devices, skipped = read_devices(self.bt_dir)
+        for path, reason in skipped:
+            if path not in self._warned_paths:
+                self._warned_paths.add(path)
+                print(f"WARNING: skipping {path}: {reason}", file=sys.stderr)
+        return devices
 
     def write(self, devices, dry_run=False):
         raise NotImplementedError("Writing keys into a Linux key store is not supported yet")
