@@ -224,17 +224,21 @@ class BtSyncManager:
             device_or_mac_or_list (str|BluetoothDevice|list<str>|list<BluetoothDevice>)
                 @see `_units_for_push`
 
+        Returns:
+            list<BluetoothDevice>: source devices of the pushed sync units, one per unit
+                NOTE: with dry_run=True, the units that would be pushed
+
         Raises:
             DeviceNotFoundError
         """
         with self.no_cache():
+            units = self._units_for_push(device_or_mac_or_list)
             devices_for_update = []
-            for unit in self._units_for_push(device_or_mac_or_list):
+            for unit in units:
                 unit["target"].copy_keys_from(unit["source"])
                 devices_for_update.append(unit["target"])
 
             if dry_run is not True:
                 self.target.write(devices_for_update)
-            else:
-                macs = dict.fromkeys(device.mac for device in devices_for_update)
-                print(f"> DRY RUN: push devices {', '.join(macs)}")
+
+            return [unit["source"] for unit in units]

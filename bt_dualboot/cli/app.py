@@ -12,10 +12,10 @@ from bt_dualboot.bt_windows.key_store import WindowsKeyStore
 from bt_dualboot.win_mount import locate_windows_mount_points
 from bt_dualboot.windows_registry import InvalidBackupError, RegistryError, WindowsRegistry
 
+from .reporter import JsonReporter, TextReporter
 from .tools import (
+    Halt,
     is_debug,
-    print_devices_list,
-    print_header,
     require_bt_dir_access,
     require_chntpw_package,
     require_linux,
@@ -50,7 +50,9 @@ def _argv_parser():
     arg_parser   .add_argument("--version",             help="print version",                                action="store_true")
     args_list    .add_argument("-l", "--list",          help="[root required] list bluetooth devices",        action="store_true")
     args_list    .add_argument("--list-win-mounts",     help="list mounted Windows locations",                action="store_true")
-    args_list    .add_argument("--bot",                 help="parsable output for robots (supported: -l)",    action="store_true")
+    args_list    .add_argument("--json",                help="JSON output for scripts (every command)",       action="store_true")
+    args_list    .add_argument("--bot",                 help="legacy line output (-l, --sync-all), use --json",
+                                                                                                              action="store_true")
     args_sync    .add_argument("--dry-run",             help="print actions to do without invocation",        action="store_true")
     args_sync    .add_argument("--win",                 help="Windows mount point (advanced usage)",          nargs=1,   metavar="MOUNT")
     args_sync    .add_argument("--sync",                help="[root required] sync specified device",         nargs="+", metavar="MAC", type=mac_str)
@@ -97,7 +99,7 @@ def no_device_error_handler():
         yield
     except DeviceNotFoundError as err:
         message = err.args[0]
-        raise SystemExit(f"ERROR: {message}\nNothing changed.") from err
+        raise Halt(message, "device_not_found", text=f"ERROR: {message}\nNothing changed.") from err
 
 
 REGISTRY_ERROR_HINTS = """
@@ -115,7 +117,7 @@ def invalid_backup_handler():
     try:
         yield
     except InvalidBackupError as err:
-        raise SystemExit(f"ERROR: {err}\nNothing changed.") from err
+        raise Halt(str(err), "invalid_backup", text=f"ERROR: {err}\nNothing changed.") from err
 
 
 @contextmanager
@@ -126,12 +128,30 @@ def registry_error_handler():
     except RegistryError as err:
         if is_debug():
             raise
-        raise SystemExit(f"ERROR: {err}\nNothing changed.\n{REGISTRY_ERROR_HINTS}") from err
+        raise Halt(
+            str(err), "registry", text=f"ERROR: {err}\nNothing changed.\n{REGISTRY_ERROR_HINTS}"
+        ) from err
+
+
+def make_reporter(opts):
+    """
+    Returns:
+        TextReporter|JsonReporter: for `--json`, `--bot` or people
+    """
+    if opts.json:
+        return JsonReporter(dry_run=opts.dry_run)
+    return TextReporter(bot=opts.bot)
 
 
 class Application:
-    def __init__(self, opts):
+    def __init__(self, opts, reporter=None):
+        """
+        Args:
+            opts (argparse.Namespace)
+            reporter (TextReporter|JsonReporter): [default: @see `make_reporter`]
+        """
         self.opts = opts
+        self.reporter = reporter if reporter is not None else make_reporter(opts)
         # fmt: off
         self.__windows_path         = None
         self.__windows_registry     = None
@@ -221,14 +241,7 @@ class Application:
         return self.opts.dry_run is True
 
     def list_win_mounts(self):
-        print_header("Windows locations:")
-
-        mount_points = locate_windows_mount_points()
-        if len(mount_points) == 0:
-            print(" No Windows partitions found")
-
-        for mount_point in mount_points:
-            print(" " + mount_point)
+        self.reporter.win_mounts(locate_windows_mount_points())
 
     def _needs_windows_location(self):
         """
@@ -254,41 +267,14 @@ class Application:
 
     def list_devices(self):
         sync_manager = self._sync_manager()
-        qualify_macs = sync_manager.macs_with_several_units()
-        print_devices_list(
-            "works",
-            "Works both in Linux and Windows",
-            devices=sync_manager.devices_both_synced(),
-            bot=self.opts.bot,
-            qualify_macs=qualify_macs,
-        )
-
-        print_devices_list(
-            "needs_sync",
-            "Needs sync",
-            devices=sync_manager.devices_needs_sync(),
-            annotation="Following devices available for sync with `--sync-all` or `--sync MAC` options.",
-            message_not_found="No device found ready to sync.\nTry pair devices first.",
-            bot=self.opts.bot,
-            qualify_macs=qualify_macs,
-        )
-
-        print_devices_list(
-            "missing_win",
-            "Have to be paired in Windows",
-            devices=sync_manager.devices_absent_windows(),
-            annotation="Following devices unavailable for sync unless you boot Windows and pair them",
-            bot=self.opts.bot,
-            qualify_macs=qualify_macs,
-        )
-
-        print_devices_list(
-            "missing_paring_key",
-            "Missing pairing key",
-            devices=sync_manager.devices_without_pairingkey(),
-            annotation="Following devices do not have a pairing key and so cannot be synced",
-            bot=self.opts.bot,
-            qualify_macs=qualify_macs,
+        self.reporter.devices_list(
+            {
+                "works": sync_manager.devices_both_synced(),
+                "needs_sync": sync_manager.devices_needs_sync(),
+                "missing_win": sync_manager.devices_absent_windows(),
+                "missing_pairing_key": sync_manager.devices_without_pairingkey(),
+            },
+            qualify_macs=sync_manager.macs_with_several_units(),
         )
 
     def backup(self, path):
@@ -307,18 +293,10 @@ class Application:
             dry_run=self.is_dry_run(),
             owned_dir=backup_path == DEFAULT_BACKUP_PATH,
         )
-        heading = ["BACKUP"]
-
-        if self.is_dry_run():
-            heading.insert(0, "DRY RUN")
-
-        print(f"> {' '.join(heading)} {restore_filename} to {saved_filename}")
-
-        if not self.is_dry_run():
-            restore_cmd = shlex.join(
-                ["sudo", APP_NAME, "--restore", saved_filename, "--win", self._windows_path()]
-            )
-            print(f"  To restore: {restore_cmd}")
+        restore_cmd = shlex.join(
+            ["sudo", APP_NAME, "--restore", saved_filename, "--win", self._windows_path()]
+        )
+        self.reporter.backup(saved_filename, restore_filename, self.is_dry_run(), restore_cmd)
 
     def check_restore(self, backup_file_path):
         """Rejects a file that can't be restored, before anything is written"""
@@ -336,11 +314,7 @@ class Application:
                 backup_file_path, dry_run=self.is_dry_run()
             )
 
-        heading = ["RESTORE"]
-        if self.is_dry_run():
-            heading.insert(0, "DRY RUN")
-
-        print(f"> {' '.join(heading)} {backup_file_path} to {target_filename}")
+        self.reporter.restored(backup_file_path, target_filename, self.is_dry_run())
 
     def sync_devices(self, macs):
         """Sync specified devices
@@ -349,9 +323,10 @@ class Application:
           macs (list<str>): list of devices MACs
         """
         with no_device_error_handler():
-            self._sync_manager().push(macs, dry_run=self.is_dry_run())
-            if not self.is_dry_run():
-                print(f"synced {', '.join(macs)} successfully")
+            pushed = self._sync_manager().push(macs, dry_run=self.is_dry_run())
+
+        self.reporter.pushed(pushed, self.is_dry_run())
+        self.reporter.sync_done(macs, self.is_dry_run())
 
     def sync_all(self):
         sync_manager = self._sync_manager()
@@ -359,24 +334,21 @@ class Application:
             devices_for_push = sync_manager.devices_needs_sync()
 
             if devices_for_push is None or len(devices_for_push) == 0:
-                print("Nothing to sync")
+                self.reporter.nothing_to_sync()
                 return
 
-            with no_device_error_handler():
-                print_devices_list(
-                    "syncing",
-                    "Syncing...",
-                    devices=devices_for_push,
-                    bot=self.opts.bot,
-                    qualify_macs=sync_manager.macs_with_several_units(),
-                )
+            self.reporter.syncing(devices_for_push, qualify_macs=sync_manager.macs_with_several_units())
 
-                sync_manager.push(devices_for_push, dry_run=self.is_dry_run())
-                print("...done")
+            with no_device_error_handler():
+                pushed = sync_manager.push(devices_for_push, dry_run=self.is_dry_run())
+
+            self.reporter.pushed(pushed, self.is_dry_run())
+            self.reporter.sync_all_done(self.is_dry_run())
 
     def run(self):
         if self._needs_windows_location():
             require_univocal_windows_location(user_selected_location=self._opts_win_mount_point())
+            self.reporter.windows_mount(self._windows_path())
 
         if self.opts.restore is not None:
             self.check_restore(self.opts.restore)
@@ -443,6 +415,9 @@ def parse_argv():
     if len(required_specified) == 0:
         parser.error("missing required argument")
 
+    if opts.json and opts.bot:
+        parser.error("`--json` can't be used alongside with `--bot`")
+
     if opts.sync_all is True and opts.sync is not None:
         parser.error("`--sync-all` can't be used alongside with `--sync MAC`")
 
@@ -496,8 +471,12 @@ def main():
     if opts is None:
         return
 
-    require_chntpw_package()
-
     app = Application(opts)
-    with registry_error_handler():
-        app.run()
+    try:
+        require_chntpw_package()
+        with registry_error_handler():
+            app.run()
+    except Halt as halt:
+        app.reporter.halt(halt)
+
+    app.reporter.finish()

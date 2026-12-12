@@ -15,9 +15,29 @@ def is_linux():
     return sys.platform.find("linux") == 0
 
 
+class Halt(SystemExit):
+    """The command can't go on: exits with status 1 and the error on stderr
+
+    Properties:
+        message (str): the error without the `ERROR: ` prefix and hints
+        kind (str): kind of the error, kind of 'environment', 'registry', 'device_not_found'
+    """
+
+    def __init__(self, message, kind="environment", text=None):
+        """
+        Args:
+            message (str)
+            kind (str)
+            text (str): [default: `ERROR: <message>`] full text for stderr
+        """
+        super().__init__(text if text is not None else f"ERROR: {message}")
+        self.message = message
+        self.kind = kind
+
+
 def invariant_and_halt(condition, error_message):
     if condition:
-        raise SystemExit(f"ERROR: {error_message}")
+        raise Halt(error_message)
 
 
 def require_linux():

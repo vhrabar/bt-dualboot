@@ -173,11 +173,18 @@ class TestPush:
 
         assert units(windows_store.writes[0]) == [(ADAPTER_A, DUAL_MODE, "le")]
 
-    def test_dry_run_lists_mac_once(self, manager, windows_store, capsys):
-        manager.push(DUAL_MODE, dry_run=True)
+    def test_dry_run_returns_units_without_writing(self, manager, windows_store, capsys):
+        pushed = manager.push(DUAL_MODE, dry_run=True)
 
-        assert capsys.readouterr().out == f"> DRY RUN: push devices {DUAL_MODE}\n"
+        assert units(pushed) == [(ADAPTER_A, DUAL_MODE, "classic"), (ADAPTER_A, DUAL_MODE, "le")]
+        assert all(device.source == "Linux" for device in pushed)
         assert windows_store.writes == []
+        assert capsys.readouterr().out == "", "the CLI reports, push() doesn't print"
+
+    def test_push_returns_pushed_units(self, manager, windows_store):
+        pushed = manager.push(DUAL_MODE)
+
+        assert units(pushed) == units(windows_store.writes[0])
 
 
 def test_dual_mode_push_writes_both_keys_into_hive(tmp_path, windows_registry):
