@@ -1,6 +1,7 @@
 from pytest import fixture, mark
 import os
 import shutil
+import subprocess
 from operator import itemgetter
 from contextlib import contextmanager
 
@@ -679,11 +680,72 @@ class TestReadOnlyHive:
         for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True):
             retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
             assert "Traceback" not in stderr
-            assert "is read-only." in stderr
+            assert "is mounted read-only." in stderr
             assert "Nothing changed." in stderr
+            assert "sudo mount -o remount,rw /mnt/win-ro" in stderr
             assert "Fast Startup" in stderr
             assert "successfully" not in stdout
             assert retcode == 1
 
         with open(readonly_hive, "rb") as f:
             assert f.read() == before, "hive must stay unchanged"
+
+    def test_sync_all_backup(self, suite_snapshot, readonly_hive):
+        """#37: stops before the backup, so no useless backup is left behind"""
+        fake_time = "@2020-12-24 20:30:00"
+        backup_file_path = os.path.join(DEFAULT_BACKUP_PATH, "SYSTEM-2020-12-24--20-30-00")
+        assert sudo_exists(backup_file_path) is False, "precondition: no backup from other tests"
+
+        cmd_opts = self.opts(["--sync-all", "--backup"])
+        for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True, fake_time=fake_time):
+            retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
+            assert "is mounted read-only." in stderr
+            assert "BACKUP" not in stdout
+            assert retcode == 1
+
+        assert sudo_exists(backup_file_path) is False, "no backup should be made"
+
+    def test_sync_all_dry_run(self):
+        """#37: a dry run writes nothing, so it works on a read-only mount"""
+        res = cli_result(self.opts(["--sync-all", "--no-backup", "--dry-run"]), sudo=True)
+        assert res["retcode"] == 0
+        assert "> DRY RUN: push devices" in res["stdout"]
+
+
+class TestHibernatedWindows:
+    """#37: Windows hibernated, or shut down with Fast Startup, on a read-write mount"""
+
+    @fixture(autouse=True)
+    def hiberfil(self, registry_file_path):
+        """Fast Startup leaves hiberfil.sys starting with HIBR"""
+        path = os.path.join(WIN_MOUNT_POINT, "hiberfil.sys")
+        # the partition root belongs to root
+        subprocess.run(["sudo", "sh", "-c", f"printf HIBR > {path}"], check=True)
+        yield path
+        sudo_unlink(path)
+
+    @fixture
+    def suite_snapshot(self, snapshot):
+        """Append class name to snapshot path"""
+        default_dir = snapshot.snapshot_dir
+        snapshot.snapshot_dir = default_dir.parent / self.__class__.__name__ / default_dir.parts[-1]
+        return snapshot
+
+    def test_sync_all(self, suite_snapshot):
+        with open(SYSTEM_REG, "rb") as f:
+            before = f.read()
+
+        for res in snapshot_cli(suite_snapshot, with_win(["--sync-all", "--no-backup"]), sudo=True):
+            retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
+            assert "Windows is hibernated on /mnt/win" in stderr
+            assert "Nothing changed." in stderr
+            assert "Turn off Fast Startup" in stderr
+            assert retcode == 1
+
+        with open(SYSTEM_REG, "rb") as f:
+            assert f.read() == before, "hive must stay unchanged"
+
+    def test_list(self):
+        """reading still works"""
+        res = cli_result(with_win(["-l", "--bot"]), sudo=True)
+        assert res["retcode"] == 0

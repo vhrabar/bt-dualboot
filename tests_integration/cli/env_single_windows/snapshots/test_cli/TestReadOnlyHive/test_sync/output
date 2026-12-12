@@ -6,14 +6,15 @@ STDOUT:
 -------------------------------------------------------------
 STDERR:
 =======
-ERROR: The Windows registry /mnt/win-ro/Windows/System32/config/SYSTEM is read-only.
+ERROR: The Windows partition /mnt/win-ro is mounted read-only.
 Nothing changed.
 
-Possible causes:
-  - the Windows partition is mounted read-only: remount it read-write
-  - Windows Fast Startup or hibernation is on, so Linux mounts the partition read-only:
-    turn off Fast Startup in Windows and shut Windows down fully (not restart)
+Remount it read-write:
+  sudo mount -o remount,rw /mnt/win-ro
 
-Run with DEBUG=1 to see the reged output and the traceback.
+If Linux mounted it read-only because Windows Fast Startup or hibernation is on,
+don't force it read-write instead:
+Turn off Fast Startup in Windows (Control Panel > Power Options >
+Choose what the power buttons do), then shut Windows down fully (not restart).
 
 -------------------------------------------------------------

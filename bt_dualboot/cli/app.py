@@ -20,6 +20,7 @@ from .tools import (
     require_chntpw_package,
     require_linux,
     require_univocal_windows_location,
+    require_writable_windows,
 )
 
 DEFAULT_BACKUP_PATH = os.path.join(os.sep, "var", "backup", "bt-dualboot")
@@ -209,6 +210,14 @@ class Application:
             or _opt_backup(self.opts.backup) is not None
         )
 
+    def _writes_windows(self):
+        """
+        Returns:
+            bool: whether the given options write to the Windows partition
+        """
+        is_sync = self.opts.sync is not None or self.opts.sync_all
+        return is_sync and not self.is_dry_run()
+
     def list_devices(self):
         sync_manager = self._sync_manager()
         print_devices_list(
@@ -304,6 +313,10 @@ class Application:
     def run(self):
         if self._needs_windows_location():
             require_univocal_windows_location(user_selected_location=self._opts_win_mount_point())
+
+        if self._writes_windows():
+            # before the backup: a backup of a hive that can't be written is of no use
+            require_writable_windows(self._windows_path())
 
         if self.opts.list_win_mounts:
             self.list_win_mounts()

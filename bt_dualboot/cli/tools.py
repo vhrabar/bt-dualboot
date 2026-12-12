@@ -1,9 +1,10 @@
 import os
+import shlex
 import shutil
 import sys
 from itertools import repeat
 
-from bt_dualboot.win_mount import locate_windows_mount_points
+from bt_dualboot.win_mount import is_hibernated, locate_windows_mount_points, mount_of
 
 
 def is_debug():
@@ -69,6 +70,43 @@ def require_univocal_windows_location(user_selected_location):
     invariant_and_halt(
         len(win_locations) != 1,
         f"{how_much} Windows locations found, use `--win MOUNT` to point actual Windows location",
+    )
+
+
+FAST_STARTUP_ADVICE = """Turn off Fast Startup in Windows (Control Panel > Power Options >
+Choose what the power buttons do), then shut Windows down fully (not restart)."""
+
+
+def require_writable_windows(windows_path):
+    """Halts before any backup or write when the Windows partition must not be written
+
+    Raises:
+        SystemExit: when the partition is mounted read-only, or Windows is hibernated on it
+    """
+    mount = mount_of(windows_path)
+    if mount is not None and mount.is_read_only():
+        mount_point = shlex.quote(mount.mount_point)
+        invariant_and_halt(
+            True,
+            f"""The Windows partition {mount.mount_point} is mounted read-only.
+Nothing changed.
+
+Remount it read-write:
+  sudo mount -o remount,rw {mount_point}
+
+If Linux mounted it read-only because Windows Fast Startup or hibernation is on,
+don't force it read-write instead:
+{FAST_STARTUP_ADVICE}""",
+        )
+
+    invariant_and_halt(
+        is_hibernated(windows_path),
+        f"""Windows is hibernated on {windows_path} (Fast Startup or hibernation).
+Windows would resume with its own copy of the registry, so the keys would be lost,
+and writing to a hibernated partition can corrupt it.
+Nothing changed.
+
+{FAST_STARTUP_ADVICE}""",
     )
 
 

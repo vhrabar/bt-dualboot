@@ -223,3 +223,50 @@ def test_dry_run_backup_prints_no_restore_command(monkeypatch, capsys):
     run_sync_with_backup(monkeypatch, ["--backup"], dry_run=True)
 
     assert "To restore" not in capsys.readouterr().out
+
+
+@pytest.fixture
+def read_only_windows(monkeypatch):
+    """Makes the writability check fail like on a read-only mount"""
+    calls = []
+
+    def refuse(windows_path):
+        calls.append(windows_path)
+        raise SystemExit("ERROR: The Windows partition /test/windows is mounted read-only.")
+
+    monkeypatch.setattr(app, "require_writable_windows", refuse)
+    return calls
+
+
+@pytest.mark.parametrize("sync_opts", [["--sync", "AA:BB:CC:DD:EE:FF"], ["--sync-all"]])
+def test_read_only_windows_stops_before_backup(sync_opts, read_only_windows, monkeypatch):
+    """ nothing is backed up or written when the partition can't be written"""
+    target = FakeKeyStore("Windows")
+    manager = BtSyncManager(source=FakeKeyStore("Linux"), target=target)
+    monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
+    monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--win", "/test/windows", *sync_opts, "--backup"])
+
+    with pytest.raises(SystemExit, match="mounted read-only"):
+        app.main()
+
+    assert read_only_windows == ["/test/windows"]
+    assert target.backups == []
+    assert target.writes == []
+
+
+def test_dry_run_skips_writability_check(read_only_windows, monkeypatch):
+    run_sync_with_backup(monkeypatch, ["--backup"], dry_run=True)
+
+    assert read_only_windows == []
+
+
+def test_list_skips_writability_check(read_only_windows, monkeypatch):
+    manager = BtSyncManager(source=FakeKeyStore("Linux"), target=FakeKeyStore("Windows"))
+    monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
+    monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--win", "/test/windows", "-l"])
+
+    app.main()
+
+    assert read_only_windows == []
