@@ -28,12 +28,14 @@ class KeyStore(ABC):
         """
 
     @abstractmethod
-    def backup(self, backup_path, dry_run):
+    def backup(self, backup_path, dry_run, owned_dir=False):
         """Backs up this store into given directory
 
         Args:
             backup_path (str): path to backup directory
             dry_run (bool): don't perform actions
+            owned_dir (bool): the directory belongs to this tool, kind of the default backup path,
+                so its permissions may be changed
 
         Returns:
             (str, str): backup_file_path, target_file_path

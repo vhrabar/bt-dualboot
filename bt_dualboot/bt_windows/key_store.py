@@ -33,5 +33,5 @@ class WindowsKeyStore(KeyStore):
         if dry_run is not True:
             self.windows_registry.import_dict(for_import)
 
-    def backup(self, backup_path, dry_run):
-        return self.windows_registry.backup(backup_path, dry_run=dry_run)
+    def backup(self, backup_path, dry_run, owned_dir=False):
+        return self.windows_registry.backup(backup_path, dry_run=dry_run, owned_dir=owned_dir)

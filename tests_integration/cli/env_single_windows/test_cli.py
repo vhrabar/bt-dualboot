@@ -1,12 +1,19 @@
 from pytest import fixture, mark
 import os
 import shutil
-import filecmp
 from operator import itemgetter
 from contextlib import contextmanager
 
 from tests.helpers import pytest_unwrap
-from tests_integration.helpers import cli_result, snapshot_cli_result, sudo_unlink, debug_shell
+from tests_integration.helpers import (
+    cli_result,
+    snapshot_cli_result,
+    sudo_cmp,
+    sudo_exists,
+    sudo_mode,
+    sudo_unlink,
+    debug_shell,
+)
 from tests.bt_windows.shared_fixtures import (
     test_scheme,
     import_devices,
@@ -79,11 +86,11 @@ def assert_hive_backup_ok(tmpdir, target_backup_path, should_absent=False):
 
     backup_file_path = os.path.join(target_backup_path, "SYSTEM-2020-12-24--20-30-00")
     if should_absent is True:
-        assert os.path.exists(backup_file_path) is False, "Hive backup should NOT exist"
+        assert sudo_exists(backup_file_path) is False, "Hive backup should NOT exist"
     else:
-        assert filecmp.cmp(
-            reg_reference_file_path, backup_file_path, shallow=False
-        ), "Hive backup should equal to source"
+        assert sudo_cmp(str(reg_reference_file_path), backup_file_path), "Hive backup should equal to source"
+        assert sudo_mode(backup_file_path) == 0o600, "Hive backup should be private"
+        assert sudo_mode(target_backup_path) == 0o700, "backup directory should be private"
 
         os.unlink(reg_reference_file_path)
 

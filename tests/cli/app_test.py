@@ -181,3 +181,45 @@ def test_registry_error_keeps_traceback_with_debug(monkeypatch):
 
     with pytest.raises(RegistryError, match="read-only"):
         run_sync_with_failing_import(monkeypatch, RegistryError("read-only"))
+
+
+def run_sync_with_backup(monkeypatch, backup_opts, dry_run=False):
+    """Runs `--sync MAC <backup_opts>` against fake key stores, returns the target store"""
+    mac = "AA:BB:CC:DD:EE:FF"
+    linux_device = BluetoothDevice(
+        mac=mac, adapter_mac="11:22:33:44:55:66", pairing_key="11" * 16, source="Linux"
+    )
+    windows_device = BluetoothDevice(
+        mac=mac, adapter_mac="11:22:33:44:55:66", pairing_key="22" * 16, source="Windows"
+    )
+    target = FakeKeyStore("Windows", [windows_device])
+    manager = BtSyncManager(source=FakeKeyStore("Linux", [linux_device]), target=target)
+    monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
+    monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
+    argv = ["bt-dualboot", "--win", "/test/windows", "--sync", mac, *backup_opts]
+    if dry_run:
+        argv.append("--dry-run")
+    monkeypatch.setattr(sys, "argv", argv)
+    app.main()
+    return target
+
+
+def test_backup_prints_quoted_restore_command(monkeypatch, capsys):
+    """ a copy-pasteable restore command, also for paths with spaces"""
+    target = run_sync_with_backup(monkeypatch, ["--backup", "/my backups"])
+
+    stdout = capsys.readouterr().out
+    assert "  To restore: sudo cp '/my backups/SYSTEM-backup' /Windows/SYSTEM\n" in stdout
+    assert target.backups == [("/my backups", False, False)], "a user directory isn't owned"
+
+
+def test_default_backup_dir_is_owned(monkeypatch):
+    target = run_sync_with_backup(monkeypatch, ["--backup"])
+
+    assert target.backups == [(app.DEFAULT_BACKUP_PATH, False, True)]
+
+
+def test_dry_run_backup_prints_no_restore_command(monkeypatch, capsys):
+    run_sync_with_backup(monkeypatch, ["--backup"], dry_run=True)
+
+    assert "To restore" not in capsys.readouterr().out

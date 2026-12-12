@@ -6,7 +6,7 @@ class FakeKeyStore(KeyStore):
 
     Properties:
         writes (list<list<BluetoothDevice>>): devices of every performed (non dry-run) write
-        backups (list<tuple>): (backup_path, dry_run) of every backup call
+        backups (list<tuple>): (backup_path, dry_run, owned_dir) of every backup call
     """
 
     def __init__(self, name, devices=(), write_error=None):
@@ -31,6 +31,6 @@ class FakeKeyStore(KeyStore):
         if dry_run is not True:
             self.writes.append(list(devices))
 
-    def backup(self, backup_path, dry_run):
-        self.backups.append((backup_path, dry_run))
+    def backup(self, backup_path, dry_run, owned_dir=False):
+        self.backups.append((backup_path, dry_run, owned_dir))
         return f"{backup_path}/SYSTEM-backup", f"/{self.name}/SYSTEM"

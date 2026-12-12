@@ -1,5 +1,6 @@
 import os
 import re
+import shlex
 import sys
 from argparse import ArgumentParser, ArgumentTypeError
 from contextlib import contextmanager
@@ -254,7 +255,9 @@ class Application:
             backup_path = DEFAULT_BACKUP_PATH
 
         saved_filename, restore_filename = self._sync_manager().target.backup(
-            backup_path, dry_run=self.is_dry_run()
+            backup_path,
+            dry_run=self.is_dry_run(),
+            owned_dir=backup_path == DEFAULT_BACKUP_PATH,
         )
         heading = ["BACKUP"]
 
@@ -262,6 +265,10 @@ class Application:
             heading.insert(0, "DRY RUN")
 
         print(f"> {' '.join(heading)} {restore_filename} to {saved_filename}")
+
+        if not self.is_dry_run():
+            restore_cmd = f"sudo cp {shlex.quote(saved_filename)} {shlex.quote(restore_filename)}"
+            print(f"  To restore: {restore_cmd}")
 
     def sync_devices(self, macs):
         """Sync specified devices

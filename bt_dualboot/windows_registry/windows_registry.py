@@ -1,15 +1,84 @@
 import os
 import shutil
 import subprocess
+import sys
 from configparser import ConfigParser
 from datetime import datetime
 from tempfile import TemporaryDirectory
 
 WINDOWS10_REGISTRY_PATH = os.path.join("Windows", "System32", "config", "SYSTEM")
 
+# a hive backup holds secrets: only its owner (root) may read it
+BACKUP_DIR_MODE = 0o700
+BACKUP_FILE_MODE = 0o600
+
 
 class RegistryError(Exception):
     """The Windows registry hive couldn't be read or written"""
+
+
+def warn(message):
+    print(f"WARNING: {message}", file=sys.stderr)
+
+
+def make_private_dir(path, tighten_existing):
+    """Creates the directory with BACKUP_DIR_MODE, or checks an existing one
+
+    Args:
+        path (str)
+        tighten_existing (bool): chmod an existing directory to BACKUP_DIR_MODE
+            NOTE: only for a directory owned by this tool: chmod of a directory given
+            by the user, kind of /tmp or a home directory, would break it
+    """
+    if not os.path.isdir(path):
+        os.makedirs(path, mode=BACKUP_DIR_MODE)
+        # makedirs mode= is reduced by the umask
+        os.chmod(path, BACKUP_DIR_MODE)
+        return
+
+    if os.stat(path).st_mode & 0o077 == 0:
+        return
+
+    if tighten_existing:
+        try:
+            os.chmod(path, BACKUP_DIR_MODE)
+            return
+        except OSError as err:
+            warn(f"Couldn't make the backup directory {path} private: {err.strerror}.")
+            return
+
+    warn(f"The backup directory {path} is accessible to other users; the backup itself is private.")
+
+
+def tighten_backups(path, reg_filename):
+    """Makes backups from older versions, created with the default umask, private
+
+    Args:
+        path (str): backup directory
+        reg_filename (str): kind of 'SYSTEM', backups are named kind of 'SYSTEM-2026-12-12--10-00-00'
+    """
+    for filename in os.listdir(path):
+        file_path = os.path.join(path, filename)
+        if not filename.startswith(reg_filename + "-") or not os.path.isfile(file_path):
+            continue
+        if os.stat(file_path).st_mode & 0o077 == 0:
+            continue
+        try:
+            os.chmod(file_path, BACKUP_FILE_MODE)
+        except OSError as err:
+            warn(f"Couldn't make the backup {file_path} private: {err.strerror}.")
+
+
+def copy_private(source_path, target_path):
+    """Copies the file content, creating the target with BACKUP_FILE_MODE
+
+    The target is never readable by others, not even until a chmod after the copy.
+    """
+    fd = os.open(target_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, BACKUP_FILE_MODE)
+    with os.fdopen(fd, "wb") as target, open(source_path, "rb") as source:
+        # an existing file keeps its mode on open: tighten it too
+        os.fchmod(target.fileno(), BACKUP_FILE_MODE)
+        shutil.copyfileobj(source, target)
 
 
 def is_debug():
@@ -118,12 +187,17 @@ class WindowsRegistry:
 
         return exported_text
 
-    def backup(self, backup_path, dry_run):
+    def backup(self, backup_path, dry_run, owned_dir=False):
         """Backups Hive file to given path
+
+        The backup is created with mode 0600 in a directory with mode 0700:
+        the hive holds secrets.
 
         Args:
             backup_path (str): path to backup
             dry_run (bool): don't perform actions
+            owned_dir (bool): the directory belongs to this tool, kind of the default backup path:
+                tighten it, and older backups in it, when they are accessible to others
 
         Returns:
             (str, str): backup_file_path, target_file_path
@@ -135,8 +209,10 @@ class WindowsRegistry:
         backup_file_path = os.path.join(backup_path, backup_filename)
 
         if dry_run is not True:
-            os.makedirs(backup_path, exist_ok=True)
-            shutil.copy(target_file_path, backup_file_path)
+            make_private_dir(backup_path, tighten_existing=owned_dir)
+            if owned_dir:
+                tighten_backups(backup_path, reg_filename)
+            copy_private(target_file_path, backup_file_path)
 
         return backup_file_path, target_file_path
 

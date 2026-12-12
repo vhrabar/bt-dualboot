@@ -38,5 +38,5 @@ class LinuxKeyStore(KeyStore):
     def write(self, devices, dry_run=False):
         raise NotImplementedError("Writing keys into a Linux key store is not supported yet")
 
-    def backup(self, backup_path, dry_run):
+    def backup(self, backup_path, dry_run, owned_dir=False):
         raise NotImplementedError("Backing up a Linux key store is not supported yet")

@@ -181,3 +181,21 @@ def sudo_unlink(filename):
     res = subprocess.run(["sudo", "rm", filename], capture_output=True)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.decode(sys.stderr.encoding))
+
+
+def sudo_exists(filename):
+    """os.path.exists as root: backups live in a directory only root may enter"""
+    return subprocess.run(["sudo", "test", "-e", filename]).returncode == 0
+
+
+def sudo_cmp(filename_a, filename_b):
+    """filecmp.cmp(shallow=False) as root"""
+    return subprocess.run(["sudo", "cmp", "-s", filename_a, filename_b]).returncode == 0
+
+
+def sudo_mode(filename):
+    """Permission bits of the file as root, kind of 0o600"""
+    res = subprocess.run(["sudo", "stat", "-c", "%a", filename], capture_output=True)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.decode(sys.stderr.encoding))
+    return int(res.stdout.decode().strip(), 8)
