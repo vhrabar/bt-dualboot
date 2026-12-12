@@ -1,6 +1,6 @@
 from pytest import fixture, raises
-from unittest.mock import patch
 from bt_dualboot.bt_sync_manager import BtSyncManager
+from bt_dualboot.bt_windows.key_store import WindowsKeyStore
 from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.windows_registry import RegistryError
 
@@ -24,18 +24,16 @@ def macs_of(devices):
 
 
 @fixture
-def sync_manager(import_devices_extra, windows_registry):
-    return BtSyncManager(windows_registry)
+def sync_manager(import_devices_extra, linux_key_store, windows_registry):
+    return BtSyncManager(source=linux_key_store, target=WindowsKeyStore(windows_registry))
 
 
 @fixture
-@patch("bt_dualboot.bt_linux.devices.LINUX_BT_DIR", bt_linux_sample_01_unwrapped())
 def just_pushed(sync_manager):
     sync_manager.push([SAMPLE_PUSH_MAC1])
     sync_manager.flush_cache()
 
 
-@patch("bt_dualboot.bt_linux.devices.LINUX_BT_DIR", bt_linux_sample_01_unwrapped())
 class TestBtSyncManager__Initial:
     def test_devices_both_synced(self, sync_manager):
         expected_macs = [
@@ -78,7 +76,6 @@ class TestBtSyncManager__Initial:
         assert macs_of(devices) == sorted(expected_macs)
 
 
-@patch("bt_dualboot.bt_linux.devices.LINUX_BT_DIR", bt_linux_sample_01_unwrapped())
 class TestBtSyncManager__AfterSync:
     def test_devices_both_synced(self, sync_manager, just_pushed):
         expected_macs = [
@@ -115,7 +112,6 @@ class TestBtSyncManager__AfterSync:
         assert macs_of(devices) == sorted(expected_macs)
 
 
-@patch("bt_dualboot.bt_linux.devices.LINUX_BT_DIR", bt_linux_sample_01_unwrapped())
 class TestBtSyncManager__push:
     def assert_effect(self, sync_manager):
         expected_macs = ["B8:94:A5:FD:F1:0A", MAC_NEED_SYNC_SAME_ADAPTER]

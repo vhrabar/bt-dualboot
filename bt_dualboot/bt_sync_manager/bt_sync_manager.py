@@ -3,28 +3,29 @@ from contextlib import contextmanager
 
 from bt_dualboot.bluetooth_device import BluetoothDevice
 
-# fmt: off
-from bt_dualboot.bt_linux.devices import get_devices as get_linux_devices
-from bt_dualboot.bt_windows.convert import mac_to_reg_key
-from bt_dualboot.bt_windows.devices import get_devices as get_windows_devices
-
-# fmt: on
-
 
 class DeviceNotFoundError(Exception):
     pass
 
 
 class BtSyncManager:
-    """Provides service for syncing of bluetooth pairing keys between Linux and Windows
+    """Provides service for syncing of bluetooth pairing keys from a source to a target key store
+
+    The CLI syncs Linux (source) to Windows (target).
 
     Terms:
-        push: write pairing keys from Linux to Windows
-        pull: write pairing keys from Windows to Linx (not implemented, out of scope of this tool)
+        push: write pairing keys from source to target
+        pull: write pairing keys from target to source (not implemented, out of scope of this tool)
     """
 
-    def __init__(self, windows_registry):
-        self.windows_registry = windows_registry
+    def __init__(self, source, target):
+        """
+        Args:
+            source (KeyStore): store the keys are read from, kind of LinuxKeyStore
+            target (KeyStore): store the keys are written to, kind of WindowsKeyStore
+        """
+        self.source = source
+        self.target = target
         self.index_cache = None
 
     def flush_cache(self):
@@ -43,16 +44,16 @@ class BtSyncManager:
 
     def _index_devices(self):
         """
-        Indexes and chache BluetoothDevice lists both from Linux and Windows
+        Indexes and chache BluetoothDevice lists both from source and target
 
         !cached
 
-        NOTE: this index used to match Windows and Linux devices prior copy&update data
+        NOTE: this index used to match source and target devices prior copy&update data
 
         Returns:
             dict<MAC:list<BluetoothDevice>>:
                 key: device MAC
-                value: (linux_device, windows_device) pair of BluetoothDevice instances
+                value: (source_device, target_device) pair of BluetoothDevice instances
         """
         if self.index_cache is not None:
             return self.index_cache
@@ -60,11 +61,11 @@ class BtSyncManager:
         index = {}
 
         # fmt: off
-        linux_devices   = get_linux_devices()
-        windows_devices = get_windows_devices(self.windows_registry)
+        source_devices = self.source.get_devices()
+        target_devices = self.target.get_devices()
         # fmt: on
 
-        for device in linux_devices:
+        for device in source_devices:
             if device.mac not in index:
                 index[device.mac] = []
             index[device.mac].append(device)
@@ -74,12 +75,12 @@ class BtSyncManager:
         if len(problem_devices_macs) > 0:
             # fmt: off
             print(
-                f"WARNING: Following devices paired on Linux for multiple BT-adapters: {', '.join(problem_devices_macs)}",
+                f"WARNING: Following devices paired on {self.source.name} for multiple BT-adapters: {', '.join(problem_devices_macs)}",
                 file=sys.stderr
             )
             # fmt: on
 
-        for device in windows_devices:
+        for device in target_devices:
             if device.mac not in index:
                 index[device.mac] = []
             index[device.mac].append(device)
@@ -89,7 +90,7 @@ class BtSyncManager:
         if len(problem_devices_macs) > 0:
             # fmt: off
             print(
-                f"WARNING: Following devices paired on Windows for multiple BT-adapters: {', '.join(problem_devices_macs)}",
+                f"WARNING: Following devices paired on {self.target.name} for multiple BT-adapters: {', '.join(problem_devices_macs)}",
                 file=sys.stderr
             )
             # fmt: on
@@ -97,17 +98,15 @@ class BtSyncManager:
         self.index_cache = index
         return self.index_cache
 
-    def _get_reg_adapter_section_key(self, device):
-        return (
-            r"ControlSet001\Services\BTHPORT\Parameters\Keys" + "\\" + mac_to_reg_key(device.adapter_mac)
-        )
+    def _is_from_source(self, device):
+        return device.source == self.source.name
 
     def devices_both_synced(self):
         """
         !uses cached
 
         Returns:
-            list<BluetoothDevice>: which have the same pairing_key for Linux and Windows
+            list<BluetoothDevice>: which have the same pairing_key in source and target
         """
 
         index = self._index_devices()
@@ -124,7 +123,7 @@ class BtSyncManager:
         !uses cached
 
         Returns:
-            list<BluetoothDevice>: which exist both in Linux and Windows, but have different pairing keys
+            list<BluetoothDevice>: which exist both in source and target, but have different pairing keys
         """
         index = self._index_devices()
 
@@ -140,30 +139,30 @@ class BtSyncManager:
         !uses cached
 
         Returns:
-            list<BluetoothDevice>: which only exist in Linux and have a pairing key or a long term key
+            list<BluetoothDevice>: which only exist in source and have a pairing key or a long term key
         """
 
         index = self._index_devices()
-        single_linux_devices = [
+        single_source_devices = [
             devices[0]
             for mac, devices in index.items()
-            if len(devices) == 1 and devices[0].is_source_linux() and devices[0].has_any_key()
+            if len(devices) == 1 and self._is_from_source(devices[0]) and devices[0].has_any_key()
         ]
-        return single_linux_devices
+        return single_source_devices
 
     def devices_without_pairingkey(self):
         """
         !uses cached
 
         Returns:
-            list<BluetoothDevice>: which only exist in Linux but have neither a pairing key nor a long term key
+            list<BluetoothDevice>: which only exist in source but have neither a pairing key nor a long term key
         """
 
         index = self._index_devices()
         no_key_devices = [
             devices[0]
             for mac, devices in index.items()
-            if len(devices) == 1 and devices[0].is_source_linux() and not devices[0].has_any_key()
+            if len(devices) == 1 and self._is_from_source(devices[0]) and not devices[0].has_any_key()
         ]
         return no_key_devices
 
@@ -191,25 +190,10 @@ class BtSyncManager:
 
         return target_items_macs
 
-    def _update_windows_registry(self, devices):
-        """Performs Windows registry import for given devices
-
-        !updates Windows Hive file
-
-        Args:
-            devices (list<BluetoothDevice>): list of BluetoothDevice for import
-        """
-        for_import = {}
-        for device in devices:
-            sec_key, value = device.for_win_import()
-            for_import.setdefault(sec_key, {}).update(value)
-
-        self.windows_registry.import_dict(for_import)
-
     def push(self, device_or_mac_or_list, dry_run=False):
-        """Copy pairing keys from Linux to Windows, import updates into Windows registry
+        """Copy pairing keys from source to target, write updates into target
 
-        !updates Windows Hive file
+        !updates target key store
 
         Args:
             device_or_mac_or_list (str|BluetoothDevice|list<str>|list<BluetoothDevice>)
@@ -233,22 +217,23 @@ class BtSyncManager:
                 if device_mac not in index:
                     raise DeviceNotFoundError(f"Can't push {device_mac}! Not found!")
 
-                device_linux, device_windows = index[device_mac]
+                device_source, device_target = index[device_mac]
 
-                if not device_linux.is_source_linux():
-                    raise DeviceNotFoundError(f"Can't push {device_mac}! Not found on Linux!")
+                if not self._is_from_source(device_source):
+                    raise DeviceNotFoundError(
+                        f"Can't push {device_mac}! Not found on {self.source.name}!"
+                    )
 
-                if device_windows is None:
-                    raise DeviceNotFoundError(f"Can't push {device_mac}! Not found on Windows!")
+                if device_target is None:
+                    raise DeviceNotFoundError(
+                        f"Can't push {device_mac}! Not found on {self.target.name}!"
+                    )
 
-                device_windows.pairing_key = device_linux.pairing_key
-                device_windows.ltk = device_linux.ltk
-                device_windows.rand = device_linux.rand
-                device_windows.ediv = device_linux.ediv
-                devices_for_update.append(device_windows)
+                device_target.copy_keys_from(device_source)
+                devices_for_update.append(device_target)
 
             if dry_run is not True:
-                self._update_windows_registry(devices_for_update)
+                self.target.write(devices_for_update)
             else:
                 print(
                     f"> DRY RUN: push devices {', '.join([device.mac for device in devices_for_update])}"

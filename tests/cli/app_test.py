@@ -1,13 +1,12 @@
 import sys
-from unittest.mock import Mock
 
 import pytest
 
 from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.bt_sync_manager import BtSyncManager
-from bt_dualboot.bt_sync_manager import bt_sync_manager as sync_module
 from bt_dualboot.cli import app, tools
 from bt_dualboot.windows_registry import RegistryError
+from tests.fake_key_store import FakeKeyStore
 
 
 @pytest.mark.parametrize(
@@ -54,10 +53,8 @@ def test_sync_reports_writes_only_when_performed(dry_run, monkeypatch, capsys):
     windows_device = BluetoothDevice(
         mac=mac, adapter_mac="11:22:33:44:55:66", pairing_key="22" * 16, source="Windows"
     )
-    registry = Mock()
-    manager = BtSyncManager(registry)
-    monkeypatch.setattr(sync_module, "get_linux_devices", lambda: [linux_device])
-    monkeypatch.setattr(sync_module, "get_windows_devices", lambda registry: [windows_device])
+    target = FakeKeyStore("Windows", [windows_device])
+    manager = BtSyncManager(source=FakeKeyStore("Linux", [linux_device]), target=target)
     monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
     monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
     args = ["bt-dualboot", "--win", "/test/windows", "--sync", mac.lower(), "--no-backup"]
@@ -70,11 +67,11 @@ def test_sync_reports_writes_only_when_performed(dry_run, monkeypatch, capsys):
     stdout, stderr = capsys.readouterr()
     assert stderr == ""
     if dry_run:
-        registry.import_dict.assert_not_called()
+        assert target.writes == []
         assert stdout == f"> DRY RUN: push devices {mac}\n"
         assert "successfully" not in stdout
     else:
-        registry.import_dict.assert_called_once()
+        assert target.writes == [[windows_device]]
         assert stdout == f"synced {mac} successfully\n"
 
 
@@ -151,11 +148,10 @@ def run_sync_with_failing_import(monkeypatch, error):
     windows_device = BluetoothDevice(
         mac=mac, adapter_mac="11:22:33:44:55:66", pairing_key="22" * 16, source="Windows"
     )
-    registry = Mock()
-    registry.import_dict.side_effect = error
-    manager = BtSyncManager(registry)
-    monkeypatch.setattr(sync_module, "get_linux_devices", lambda: [linux_device])
-    monkeypatch.setattr(sync_module, "get_windows_devices", lambda registry: [windows_device])
+    manager = BtSyncManager(
+        source=FakeKeyStore("Linux", [linux_device]),
+        target=FakeKeyStore("Windows", [windows_device], write_error=error),
+    )
     monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
     monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
     argv = ["bt-dualboot", "--win", "/test/windows", "--sync", mac, "--no-backup"]

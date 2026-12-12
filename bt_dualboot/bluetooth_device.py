@@ -96,6 +96,15 @@ class BluetoothDevice:
             }
         raise RegistryError(f"Device {self.mac} has neither pairing key, nor long term key")
 
+    def copy_keys_from(self, other):
+        """Takes over the pairing key and the long term key of given device"""
+        # fmt: off
+        self.pairing_key    = other.pairing_key
+        self.ltk            = other.ltk
+        self.rand           = other.rand
+        self.ediv           = other.ediv
+        # fmt: on
+
     def synced(self, other):
         if self.pairing_key:
             return self.pairing_key == other.pairing_key

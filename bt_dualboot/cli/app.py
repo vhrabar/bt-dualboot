@@ -5,7 +5,9 @@ from argparse import ArgumentParser, ArgumentTypeError
 from contextlib import contextmanager
 
 from bt_dualboot.__meta__ import APP_NAME, __version__
+from bt_dualboot.bt_linux.key_store import LinuxKeyStore
 from bt_dualboot.bt_sync_manager import BtSyncManager, DeviceNotFoundError
+from bt_dualboot.bt_windows.key_store import WindowsKeyStore
 from bt_dualboot.win_mount import locate_windows_mount_points
 from bt_dualboot.windows_registry import RegistryError, WindowsRegistry
 
@@ -171,10 +173,13 @@ class Application:
         Returns:
             BtSyncManager
         """
-        require_bt_dir_access()
-
         if self.__sync_manager is None:
-            self.__sync_manager = BtSyncManager(self._windows_registry())
+            linux_key_store = LinuxKeyStore()
+            require_bt_dir_access(linux_key_store)
+            self.__sync_manager = BtSyncManager(
+                source=linux_key_store,
+                target=WindowsKeyStore(self._windows_registry()),
+            )
         return self.__sync_manager
 
     def is_dry_run(self):
@@ -248,7 +253,7 @@ class Application:
         if backup_path is True:
             backup_path = DEFAULT_BACKUP_PATH
 
-        saved_filename, restore_filename = self._sync_manager().windows_registry.backup(
+        saved_filename, restore_filename = self._sync_manager().target.backup(
             backup_path, dry_run=self.is_dry_run()
         )
         heading = ["BACKUP"]

@@ -1,0 +1,40 @@
+from abc import ABC, abstractmethod
+
+
+class KeyStore(ABC):
+    """A place that holds Bluetooth pairing keys: a Linux root or a Windows registry
+
+    Properties:
+        name (str): shown in messages, and equal to the `source` of the devices it returns,
+            kind of 'Linux', 'Windows'
+    """
+
+    name = None
+
+    @abstractmethod
+    def get_devices(self):
+        """
+        Returns:
+            list<BluetoothDevice>: devices paired in this store
+        """
+
+    @abstractmethod
+    def write(self, devices, dry_run=False):
+        """Writes the keys of given devices into this store
+
+        Args:
+            devices (list<BluetoothDevice>): devices of this store with updated keys
+            dry_run (bool): don't perform actions
+        """
+
+    @abstractmethod
+    def backup(self, backup_path, dry_run):
+        """Backs up this store into given directory
+
+        Args:
+            backup_path (str): path to backup directory
+            dry_run (bool): don't perform actions
+
+        Returns:
+            (str, str): backup_file_path, target_file_path
+        """

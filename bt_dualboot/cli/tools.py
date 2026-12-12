@@ -3,7 +3,6 @@ import shutil
 import sys
 from itertools import repeat
 
-from bt_dualboot.bt_linux.devices import LINUX_BT_DIR, get_devices_paths
 from bt_dualboot.win_mount import locate_windows_mount_points
 
 
@@ -24,10 +23,14 @@ def require_linux():
     invariant_and_halt(not is_linux(), "Intended to be used only from Linux.")
 
 
-def require_bt_dir_access():
+def require_bt_dir_access(linux_key_store):
+    """
+    Args:
+        linux_key_store (LinuxKeyStore)
+    """
     invariant_and_halt(
-        len(get_devices_paths()) == 0,
-        f"No Bluetooth devices found!\nCheck if your user have access to {LINUX_BT_DIR} and at least one device paired. Try use sudo.",
+        len(linux_key_store.get_devices_paths()) == 0,
+        f"No Bluetooth devices found!\nCheck if your user have access to {linux_key_store.bt_dir} and at least one device paired. Try use sudo.",
     )
 
 
