@@ -7,6 +7,7 @@ bt\-dualboot \- sync Bluetooth pairing keys from Linux to Windows
 .RB [ \-\-version ]
 .RB [ \-l ]
 .RB [ \-\-list\-win\-mounts ]
+.RB [ \-\-json ]
 .RB [ \-\-bot ]
 .RB [ \-\-dry\-run ]
 .RB [ \-\-win
@@ -15,6 +16,8 @@ bt\-dualboot \- sync Bluetooth pairing keys from Linux to Windows
 .IR MAC .\|.\|.\&]
 .RB [ \-\-sync\-all ]
 .RB [ \-n ]
+.RB [ \-\-restore
+.IR FILE ]
 .RB [ \-b
 .RI [ path ]]
 .SH DESCRIPTION
@@ -55,9 +58,22 @@ at all. Requires root.
 .B \-\-list\-win\-mounts
 List mounted Windows locations that were found.
 .TP
+.B \-\-json
+Print the result of any command as one JSON document on stdout, for scripts.
+On an error the document holds an
+.B error
+object and the exit status is 1. Warnings go to stderr. The schema is
+documented in the README.
+.TP
 .B \-\-bot
-Emit parsable output for scripts. Supported together with
-.BR \-\-list .
+Legacy line output for scripts, one line per device, for
+.B \-\-list
+and
+.BR \-\-sync\-all .
+Use
+.B \-\-json
+instead. Can't be combined with
+.BR \-\-json .
 .SS Sync keys
 .TP
 .B \-\-dry\-run

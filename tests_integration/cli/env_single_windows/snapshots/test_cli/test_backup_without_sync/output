@@ -6,7 +6,7 @@ STDOUT:
 -------------------------------------------------------------
 STDERR:
 =======
-usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--bot]
+usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
                    [--sync-all] [-n] [--restore FILE] [-b [path]]
 bt-dualboot: error: --backup/--no-backup options makes sense only with --sync/--sync-all/--restore options

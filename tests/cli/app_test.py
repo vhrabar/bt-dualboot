@@ -374,3 +374,126 @@ def test_restore_alone_is_a_valid_command(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--restore", "/backups/SYSTEM-1"])
 
     assert app.parse_argv().restore == "/backups/SYSTEM-1"
+
+
+def test_json_and_bot_are_exclusive(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "-l", "--json", "--bot"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        app.parse_argv()
+
+    assert exc_info.value.code == 2
+    assert "`--json` can't be used alongside with `--bot`" in capsys.readouterr().err
+
+
+def run_json(monkeypatch, capsys, argv, manager=None):
+    """Runs the CLI with --json against fake key stores
+
+    Returns:
+        (dict, int|None): the parsed stdout and the exit status (None when it completed)
+    """
+    import json
+
+    if manager is not None:
+        monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
+        monkeypatch.setattr(app.Application, "_windows_key_store", lambda self: manager.target)
+    monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--json", *argv])
+
+    code = None
+    try:
+        app.main()
+    except SystemExit as err:
+        code = err.code
+
+    stdout, stderr = capsys.readouterr()
+    return json.loads(stdout), code, stderr
+
+
+def sync_fixture(mac="AA:BB:CC:DD:EE:FF"):
+    linux_device = BluetoothDevice(
+        mac=mac, name="Mouse", adapter_mac="11:22:33:44:55:66", pairing_key="11" * 16, source="Linux"
+    )
+    windows_device = BluetoothDevice(
+        mac=mac, adapter_mac="11:22:33:44:55:66", pairing_key="22" * 16, source="Windows"
+    )
+    return BtSyncManager(source=FakeKeyStore("Linux", [linux_device]), target=FakeKeyStore("Windows", [windows_device]))
+
+
+def test_json_sync_with_backup(monkeypatch, capsys):
+    manager = sync_fixture()
+
+    document, code, stderr = run_json(
+        monkeypatch, capsys, ["--win", "/test/windows", "--sync", "AA:BB:CC:DD:EE:FF", "--backup", "/b"], manager
+    )
+
+    assert code is None
+    assert stderr == ""
+    assert document["windows_mount"] == "/test/windows"
+    assert document["backup"] == {"file": "/b/SYSTEM-backup", "target": "/Windows/SYSTEM"}
+    assert [d["mac"] for d in document["synced"]] == ["AA:BB:CC:DD:EE:FF"]
+    assert document["synced"][0]["name"] == "Mouse", "the Linux device, which has the name"
+    assert manager.target.writes != []
+
+
+def test_json_unknown_device_is_an_error(monkeypatch, capsys):
+    document, code, stderr = run_json(
+        monkeypatch, capsys, ["--win", "/test/windows", "--sync", "00:00:00:00:00:01", "--no-backup"], sync_fixture()
+    )
+
+    assert code == 1
+    assert stderr == ""
+    assert document["error"] == {
+        "type": "device_not_found",
+        "message": "Can't push 00:00:00:00:00:01! Not found or already in sync!",
+    }
+    assert "synced" not in document
+
+
+def test_json_registry_error(monkeypatch, capsys):
+    manager = sync_fixture()
+    manager.target.write_error = RegistryError("Couldn't write the Windows registry /w/SYSTEM (reged exit code 1).")
+
+    document, code, _ = run_json(
+        monkeypatch, capsys, ["--win", "/test/windows", "--sync-all", "--no-backup"], manager
+    )
+
+    assert code == 1
+    assert document["error"]["type"] == "registry"
+    assert document["error"]["message"] == "Couldn't write the Windows registry /w/SYSTEM (reged exit code 1)."
+
+
+def test_json_environment_error(monkeypatch, capsys):
+    monkeypatch.setattr(app, "locate_windows_mount_points", lambda: [])
+    monkeypatch.setattr(tools, "locate_windows_mount_points", lambda: [])
+
+    document, code, _ = run_json(monkeypatch, capsys, ["-l"])
+
+    assert code == 1
+    assert document["windows_mount"] is None
+    assert document["error"]["type"] == "environment"
+    assert document["error"]["message"].startswith("None Windows locations found")
+
+
+def test_json_invalid_backup(monkeypatch, capsys):
+    target = FakeKeyStore("Windows", backup_error=InvalidBackupError("/etc/hostname isn't a Windows registry hive."))
+    manager = BtSyncManager(source=FakeKeyStore("Linux"), target=target)
+
+    document, code, _ = run_json(monkeypatch, capsys, ["--win", "/test/windows", "--restore", "/etc/hostname"], manager)
+
+    assert code == 1
+    assert document["error"] == {"type": "invalid_backup", "message": "/etc/hostname isn't a Windows registry hive."}
+    assert "backup" not in document
+
+
+def test_json_restore_dry_run(monkeypatch, capsys):
+    manager = BtSyncManager(source=FakeKeyStore("Linux"), target=FakeKeyStore("Windows"))
+
+    document, code, _ = run_json(
+        monkeypatch, capsys, ["--win", "/test/windows", "--restore", "/b/SYSTEM-1", "--dry-run"], manager
+    )
+
+    assert code is None
+    assert document["dry_run"] is True
+    assert document["backup"] == {"file": f"{app.DEFAULT_BACKUP_PATH}/SYSTEM-backup", "target": "/Windows/SYSTEM"}
+    assert document["restored"] == {"file": "/b/SYSTEM-1", "target": "/Windows/SYSTEM"}

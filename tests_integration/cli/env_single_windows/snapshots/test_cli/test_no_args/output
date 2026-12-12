@@ -2,7 +2,7 @@ CONTEXT: [env_single_windows] valid environment with single windows mounted
 RETCODE=0
 STDOUT:
 =======
-usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--bot]
+usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
                    [--sync-all] [-n] [--restore FILE] [-b [path]]
 
@@ -15,7 +15,8 @@ options:
 List resources:
   -l, --list            [root required] list bluetooth devices
   --list-win-mounts     list mounted Windows locations
-  --bot                 parsable output for robots (supported: -l)
+  --json                JSON output for scripts (every command)
+  --bot                 legacy line output (-l, --sync-all), use --json
 
 Sync keys:
   --dry-run             print actions to do without invocation

@@ -1,4 +1,5 @@
 from pytest import fixture, mark
+import json
 import os
 import shutil
 import subprocess
@@ -714,6 +715,110 @@ class TestRestore(BaseTestSync):
             f.write(self.hive_bytes()[:4096])
 
         self.assert_rejected(suite_snapshot, example_tmpdir, bad_file, "has 4096 bytes, but the Windows registry")
+
+
+class TestJson(BaseTestSync):
+    """every command prints one JSON document"""
+
+    FAKE_TIME = "@2020-12-24 20:30:00"
+
+    def json_cli(self, suite_snapshot, cmd_opts, dry_run=False, **kwrd):
+        """Runs the command with --json, snapshots it, returns the parsed document"""
+        opts = [*cmd_opts, "--json", *(["--dry-run"] if dry_run else [])]
+        for res in snapshot_cli(suite_snapshot, self.build_opts(opts), sudo=True, **kwrd):
+            document = json.loads(res["stdout"])
+            assert document["schema"] == 1
+            assert document["dry_run"] is dry_run
+            assert res["stderr"] == ""
+            self.retcode = res["retcode"]
+        return document
+
+    def test_list(self, suite_snapshot):
+        document = self.json_cli(suite_snapshot, ["-l"])
+
+        assert self.retcode == 0
+        assert document["windows_mount"] == WIN_MOUNT_POINT
+        assert set(document["list"]) == {"works", "needs_sync", "missing_win", "missing_pairing_key"}
+        assert {d["mac"] for d in document["list"]["needs_sync"]} == {MAC_NEED_SYNC_1, MAC_NEED_SYNC_2}
+
+    def test_list_win_mounts(self, suite_snapshot):
+        document = self.json_cli(suite_snapshot, ["--list-win-mounts"])
+
+        # the bind-mounted /mnt/win isn't auto-discovered, kind of test_list_win_mounts
+        assert document["win_mounts"] == []
+        assert document["windows_mount"] is None, "listing mounts doesn't use one"
+
+    @mark.parametrize("dry_run", [False, True], ids=["write", "dry_run"])
+    def test_sync(self, snapshot, dry_run):
+        document = self.json_cli(self.named_snapshot(snapshot, "test_sync", dry_run), ["--sync", MAC_NEED_SYNC_1], dry_run)
+
+        assert self.retcode == 0
+        assert [d["mac"] for d in document["synced"]] == [MAC_NEED_SYNC_1]
+        if dry_run:
+            self.assert_nothing_changed()
+        else:
+            self.assert_after([MAC_NEED_SYNC_2])
+
+    @mark.parametrize("dry_run", [False, True], ids=["write", "dry_run"])
+    def test_sync_all_backup(self, snapshot, tmpdir, dry_run):
+        backup_dir = str(tmpdir / f"TestJson-sync-all-{dry_run}")
+        document = self.json_cli(
+            self.named_snapshot(snapshot, "test_sync_all_backup", dry_run),
+            ["--sync-all", "--backup", backup_dir],
+            dry_run,
+            fake_time=self.FAKE_TIME,
+        )
+
+        backup_file = os.path.join(backup_dir, "SYSTEM-2020-12-24--20-30-00")
+        assert self.retcode == 0
+        assert document["backup"] == {"file": backup_file, "target": SYSTEM_REG}
+        assert {d["mac"] for d in document["synced"]} == {MAC_NEED_SYNC_1, MAC_NEED_SYNC_2}
+        if dry_run:
+            self.assert_nothing_changed()
+        else:
+            self.assert_after(["NONE"])
+            sudo_unlink(backup_file)
+
+    @mark.parametrize("dry_run", [False, True], ids=["write", "dry_run"])
+    def test_restore(self, snapshot, tmpdir, dry_run):
+        sync_dir = str(tmpdir / f"TestJson-restore-sync-{dry_run}")
+        res = cli_result(self.build_opts(["--sync-all", "--backup", sync_dir]), sudo=True, fake_time=self.FAKE_TIME)
+        assert res["retcode"] == 0, res["stderr"]
+        backup_file = os.path.join(sync_dir, "SYSTEM-2020-12-24--20-30-00")
+        restore_dir = str(tmpdir / f"TestJson-restore-{dry_run}")
+
+        document = self.json_cli(
+            self.named_snapshot(snapshot, "test_restore", dry_run),
+            ["--restore", backup_file, "--backup", restore_dir],
+            dry_run,
+            fake_time=self.FAKE_TIME,
+        )
+
+        assert self.retcode == 0
+        assert document["restored"] == {"file": backup_file, "target": SYSTEM_REG}
+        assert document["backup"]["target"] == SYSTEM_REG
+        if dry_run:
+            self.assert_after(["NONE"])
+        else:
+            self.assert_nothing_changed()
+            sudo_unlink(document["backup"]["file"])
+        sudo_unlink(backup_file)
+
+    def test_unknown_device(self, suite_snapshot):
+        document = self.json_cli(suite_snapshot, ["--sync", UNKNOWN_MAC_1])
+
+        assert self.retcode == 1
+        assert document["error"]["type"] == "device_not_found"
+        assert UNKNOWN_MAC_1 in document["error"]["message"]
+        assert "synced" not in document
+        self.assert_nothing_changed()
+
+    def named_snapshot(self, snapshot, test_name, dry_run):
+        """Snapshot directory TestJson/<test>_<write|dry_run>, kind of the other suites"""
+        snapshot.snapshot_dir = (
+            snapshot.snapshot_dir.parent.parent / self.__class__.__name__ / f"{test_name}_{'dry_run' if dry_run else 'write'}"
+        )
+        return snapshot
 
 
 READONLY_WIN_MOUNT_POINT = os.path.join(os.sep, "mnt", "win-ro")

@@ -1,0 +1,36 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=0
+STDOUT:
+=======
+{
+  "schema": 1,
+  "version": "{VERSION}",
+  "dry_run": true,
+  "windows_mount": "/mnt/win",
+  "backup": {
+    "file": "/tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestJson-sync-all-True/SYSTEM-2020-12-24--20-30-00",
+    "target": "/mnt/win/Windows/System32/config/SYSTEM"
+  },
+  "synced": [
+    {
+      "mac": "C2:9E:1D:E2:3D:A5",
+      "name": "DEV-1-03-Name",
+      "adapter_mac": "A4:6B:6C:9D:E2:FB",
+      "kind": "classic",
+      "class": "0x240404"
+    },
+    {
+      "mac": "B8:94:A5:FD:F1:0A",
+      "name": "DEV-2-02-Name",
+      "adapter_mac": "B4:6B:6C:9D:E2:FB",
+      "kind": "classic",
+      "class": "0x240404"
+    }
+  ]
+}
+
+-------------------------------------------------------------
+STDERR:
+=======
+
+-------------------------------------------------------------
