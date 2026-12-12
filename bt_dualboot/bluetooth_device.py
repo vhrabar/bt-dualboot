@@ -1,3 +1,6 @@
+import copy
+
+
 class BluetoothDevice:
     """Representation of bluetooth device
 
@@ -44,6 +47,49 @@ class BluetoothDevice:
         if self.source is not None:
             source = self.source[0]
         return f"{self.__class__} {source} [{self.mac}] {self.name}"
+
+    KIND_CLASSIC = "classic"
+    KIND_LE = "le"
+
+    @property
+    def kind(self):
+        """Which key the device has: a sync unit is (adapter_mac, mac, kind)
+
+        Returns:
+            str|None: KIND_CLASSIC for a LinkKey, KIND_LE for a LongTermKey, None without keys
+                NOTE: a dual-mode device read from Linux is split into one device per kind,
+                @see `split_by_kind`
+        """
+        if self.pairing_key is not None:
+            return self.KIND_CLASSIC
+        if self.ltk is not None:
+            return self.KIND_LE
+        return None
+
+    def unit_key(self):
+        """
+        Returns:
+            tuple: (adapter_mac, mac, kind), kind of ('A4:6B:6C:9D:E2:FB', 'E1:5A:7C:3B:9D:01', 'le')
+        """
+        return (self.adapter_mac, self.mac, self.kind)
+
+    def split_by_kind(self):
+        """Splits a dual-mode device (LinkKey and LongTermKey) into one device per key
+
+        Windows stores the two keys apart, as a classic value and an LE subkey: each is synced
+        on its own.
+
+        Returns:
+            list<BluetoothDevice>: [self] unless the device has both keys
+        """
+        if self.pairing_key is None or self.ltk is None:
+            return [self]
+
+        classic = copy.copy(self)
+        classic.ltk = classic.rand = classic.ediv = None
+        le = copy.copy(self)
+        le.pairing_key = None
+        return [classic, le]
 
     def copy_keys_from(self, other):
         """Takes over the pairing key and the long term key of given device"""

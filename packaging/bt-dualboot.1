@@ -71,7 +71,10 @@ probe finds no Windows installation or finds more than one.
 .TP
 .BI \-\-sync " MAC" .\|.\|.\&
 Sync the devices with the given MAC addresses. Addresses are case insensitive
-and separated by spaces. Requires root.
+and separated by spaces. A device paired to several Bluetooth adapters, or a
+dual\-mode device with both a classic and an LE key, is synced for every
+adapter and key that needs it; an adapter it isn't paired with in Windows is
+left out. Requires root.
 .TP
 .B \-\-sync\-all
 Sync every paired device that is available for sync. Requires root.

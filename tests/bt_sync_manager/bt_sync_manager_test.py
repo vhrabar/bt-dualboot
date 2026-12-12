@@ -121,7 +121,8 @@ class TestBtSyncManager__push:
     def test_ensure_push_resets_cache(self, sync_manager):
         # populate & corrupt cache
         sync_manager.devices_needs_sync()
-        sync_manager.index_cache[SAMPLE_PUSH_MAC1].pop()
+        for unit in sync_manager.index_cache.values():
+            unit["target"] = None
 
         sync_manager.push(BluetoothDevice(mac=SAMPLE_PUSH_MAC1))
         # EXPECT no exceptions raised
@@ -195,3 +196,18 @@ class TestBluetoothDevice__has_any_key:
 
     def test_no_keys(self):
         assert BluetoothDevice().has_any_key() is False
+
+
+class TestBluetoothDevice__kind:
+    def test_classic(self):
+        assert BluetoothDevice(pairing_key="00" * 16).kind == "classic"
+
+    def test_le(self):
+        assert BluetoothDevice(ltk="00" * 16).kind == "le"
+
+    def test_no_keys(self):
+        assert BluetoothDevice().kind is None
+
+    def test_split_keeps_single_kind_device(self):
+        device = BluetoothDevice(pairing_key="00" * 16)
+        assert device.split_by_kind() == [device]

@@ -220,11 +220,13 @@ class Application:
 
     def list_devices(self):
         sync_manager = self._sync_manager()
+        qualify_macs = sync_manager.macs_with_several_units()
         print_devices_list(
             "works",
             "Works both in Linux and Windows",
             devices=sync_manager.devices_both_synced(),
             bot=self.opts.bot,
+            qualify_macs=qualify_macs,
         )
 
         print_devices_list(
@@ -234,6 +236,7 @@ class Application:
             annotation="Following devices available for sync with `--sync-all` or `--sync MAC` options.",
             message_not_found="No device found ready to sync.\nTry pair devices first.",
             bot=self.opts.bot,
+            qualify_macs=qualify_macs,
         )
 
         print_devices_list(
@@ -242,6 +245,7 @@ class Application:
             devices=sync_manager.devices_absent_windows(),
             annotation="Following devices unavailable for sync unless you boot Windows and pair them",
             bot=self.opts.bot,
+            qualify_macs=qualify_macs,
         )
 
         print_devices_list(
@@ -250,6 +254,7 @@ class Application:
             devices=sync_manager.devices_without_pairingkey(),
             annotation="Following devices do not have a pairing key and so cannot be synced",
             bot=self.opts.bot,
+            qualify_macs=qualify_macs,
         )
 
     def backup(self, path):
@@ -305,6 +310,7 @@ class Application:
                     "Syncing...",
                     devices=devices_for_push,
                     bot=self.opts.bot,
+                    qualify_macs=sync_manager.macs_with_several_units(),
                 )
 
                 sync_manager.push(devices_for_push, dry_run=self.is_dry_run())

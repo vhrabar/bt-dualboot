@@ -127,3 +127,27 @@ def test_extract_info_no_name_no_alias_falls_back_to_mac(tmp_path):
     info_path.write_text("[General]\nTrusted=true\n\n[LinkKey]\nKey=C8000000000001C8000000000001C800\n")
 
     assert extract_info(str(info_path))["name"] == "C8:00:00:00:00:01"
+
+
+def test_bluetooth_devices_factory_splits_dual_mode(tmp_path):
+    """#42: a LinkKey and a LongTermKey in one info are two sync units"""
+    info_path = tmp_path / "A4:6B:6C:9D:E2:FB" / "D0:00:00:00:00:03" / "info"
+    info_path.parent.mkdir(parents=True)
+    info_path.write_text(
+        "[General]\nName=Dual mode\n\n[LinkKey]\nKey=66666666666666666666666666666666\n\n"
+        "[LongTermKey]\nKey=77777777777777777777777777777777\nEDiv=1\nRand=2\n"
+    )
+
+    classic, le = bluetooth_devices_factory(str(info_path))
+
+    assert classic.unit_key() == ("A4:6B:6C:9D:E2:FB", "D0:00:00:00:00:03", "classic")
+    assert (classic.pairing_key, classic.ltk, classic.ediv, classic.rand) == ("66" * 16, None, None, None)
+    assert le.unit_key() == ("A4:6B:6C:9D:E2:FB", "D0:00:00:00:00:03", "le")
+    assert (le.pairing_key, le.ltk, le.ediv, le.rand) == (None, "77" * 16, 1, 2)
+    assert classic.name == le.name == "Dual mode"
+
+
+def test_bluetooth_devices_factory_single_kind():
+    assert len(bluetooth_devices_factory(SAMPLE_DEVICE_INFO_PATH)) == 1
+    assert len(bluetooth_devices_factory(SAMPLE_DEVICE_INFO_PATH_BLE)) == 1
+    assert len(bluetooth_devices_factory(SAMPLE_DEVICE_INFO_PATH_NO_LINKKEY)) == 1

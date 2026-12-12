@@ -55,6 +55,18 @@ def extract_info(device_info_path):
     # fmt: on
 
 
+def bluetooth_devices_factory(device_info_path):
+    """Build BluetoothDevice instances for given /path/to/info, one per key kind
+
+    Returns:
+        list<BluetoothDevice>: two for a dual-mode device (LinkKey and LongTermKey), else one
+
+    Raises:
+        @see `bluetooth_device_factory`
+    """
+    return bluetooth_device_factory(device_info_path).split_by_kind()
+
+
 def bluetooth_device_factory(device_info_path):
     """Build BluetoothDevice instance for given /path/to/info
 

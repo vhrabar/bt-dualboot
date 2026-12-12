@@ -3,7 +3,7 @@ import os
 import re
 from configparser import Error as ConfigParserError
 
-from .bluetooth_device_factory import bluetooth_device_factory
+from .bluetooth_device_factory import bluetooth_devices_factory
 
 # BlueZ names adapter and device directories by MAC, kind of 'A4:6B:6C:9D:E2:FB'
 MAC_DIR_RE = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
@@ -63,13 +63,14 @@ def read_devices(bt_dir):
         bt_dir (str): BlueZ directory, kind of '/var/lib/bluetooth'
 
     Returns:
-        (list<BluetoothDevice>, list<(str, str)>): devices, and (path, reason) of each skipped `info`
+        (list<BluetoothDevice>, list<(str, str)>): devices, one per key kind (a dual-mode
+            device gives two), and (path, reason) of each skipped `info`
     """
     devices = []
     skipped = []
     for device_path in get_devices_paths(bt_dir):
         try:
-            devices.append(bluetooth_device_factory(device_path))
+            devices.extend(bluetooth_devices_factory(device_path))
         except OSError as err:
             skipped.append((device_path, err.strerror or str(err)))
         except (ConfigParserError, ValueError) as err:

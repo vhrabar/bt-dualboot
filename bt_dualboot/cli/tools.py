@@ -121,7 +121,36 @@ def print_header(caption):
     print("".join(repeat("=", len(caption))))
 
 
-def print_devices_list(section_id, caption, devices, annotation=None, message_not_found=None, bot=False):
+KIND_LABELS = {"classic": "classic", "le": "LE"}
+
+
+def device_line(device, qualify_macs=frozenset()):
+    """
+    Args:
+        device (BluetoothDevice)
+        qualify_macs (set<str>): MACs listed more than once: add the key kind and the adapter
+
+    Returns:
+        str: kind of ' [AA:BB:CC:DD:EE:FF] Headphones (LE, adapter A4:6B:6C:9D:E2:FB)'
+    """
+    line = f" [{device.mac}] {device.name}"
+    if device.mac not in qualify_macs:
+        return line
+
+    details = [KIND_LABELS[device.kind]] if device.kind is not None else []
+    details.append(f"adapter {device.adapter_mac}")
+    return f"{line} ({', '.join(details)})"
+
+
+def print_devices_list(
+    section_id,
+    caption,
+    devices,
+    annotation=None,
+    message_not_found=None,
+    bot=False,
+    qualify_macs=frozenset(),
+):
     """Prints devices list with caption and annotation or not found fallaback message
 
     Args:
@@ -130,7 +159,9 @@ def print_devices_list(section_id, caption, devices, annotation=None, message_no
         devices (list<BluetoothDevice>)
         annotation (str) [optional]
         message_not_found (str) [optional]
-        bot (bool): format parsable output for robots
+        bot (bool): format parsable output for robots, one line per device
+            NOTE: unchanged format: a dual-mode device gives two identical lines
+        qualify_macs (set<str>): @see `device_line`, ignored for bot=True
     """
     any_device = devices is not None and len(devices) > 0
 
@@ -152,7 +183,7 @@ def print_devices_list(section_id, caption, devices, annotation=None, message_no
                 print()
 
             for device in devices:
-                print(f" [{device.mac}] {device.name}")
+                print(device_line(device, qualify_macs))
             pass
         elif message_not_found is not None:
             print()
