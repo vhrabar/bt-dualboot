@@ -173,7 +173,7 @@ def test_backup_without_sync(snapshot):
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         retcode, stderr = itemgetter("retcode", "stderr")(res)
         assert (
-            stderr.find("--backup/--no-backup options makes sense only with --sync/--sync-all options")
+            stderr.find("--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options")
             > 0
         )
         assert retcode == 2
@@ -185,7 +185,7 @@ def test_no_backup_without_sync(snapshot):
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         retcode, stderr = itemgetter("retcode", "stderr")(res)
         assert (
-            stderr.find("--backup/--no-backup options makes sense only with --sync/--sync-all options")
+            stderr.find("--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options")
             > 0
         )
         assert retcode == 2
@@ -634,6 +634,88 @@ class TestSyncAllDryRun(DryRunMixin, TestSyncAll):
     pass
 
 
+class TestRestore(BaseTestSync):
+    """ --restore puts a backup back, and rejects a file that isn't one"""
+
+    FAKE_TIME = "@2020-12-24 20:30:00"
+    BACKUP_NAME = "SYSTEM-2020-12-24--20-30-00"
+
+    def hive_bytes(self):
+        with open(SYSTEM_REG, "rb") as f:
+            return f.read()
+
+    def sync_all_with_backup(self, backup_dir):
+        """--sync-all -b backup_dir, returns the backup file"""
+        res = cli_result(self.build_opts(["--sync-all", "--backup", backup_dir]), sudo=True, fake_time=self.FAKE_TIME)
+        assert res["retcode"] == 0, res["stderr"]
+        self.assert_after(["NONE"])
+        return os.path.join(backup_dir, self.BACKUP_NAME)
+
+    def test_restore(self, suite_snapshot, example_tmpdir):
+        """after a sync, --restore of its backup gives back the hive byte for byte"""
+        backup_file = self.sync_all_with_backup(str(example_tmpdir / "sync"))
+        restore_backup_dir = str(example_tmpdir / "restore")
+
+        cmd_opts = self.build_opts(["--restore", backup_file, "--backup", restore_backup_dir])
+        for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True, fake_time=self.FAKE_TIME):
+            retcode, stdout = itemgetter("retcode", "stdout")(res)
+            assert f"> RESTORE {backup_file} to {SYSTEM_REG}" in stdout
+            assert retcode == 0
+
+        assert sudo_cmp(backup_file, SYSTEM_REG), "hive should equal the backup"
+        self.assert_nothing_changed()
+
+        # the hive before the restore (synced) is backed up first
+        restore_backup = os.path.join(restore_backup_dir, self.BACKUP_NAME)
+        assert sudo_mode(restore_backup) == 0o600
+        assert not sudo_cmp(backup_file, restore_backup), "the synced hive is backed up, not the old one"
+
+        sudo_unlink(backup_file)
+        sudo_unlink(restore_backup)
+
+    def test_dry_run(self, suite_snapshot, example_tmpdir):
+        backup_file = self.sync_all_with_backup(str(example_tmpdir / "sync"))
+        before = self.hive_bytes()
+
+        cmd_opts = self.build_opts(["--restore", backup_file, "--dry-run"])
+        for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True, fake_time=self.FAKE_TIME):
+            assert f"> DRY RUN RESTORE {backup_file} to {SYSTEM_REG}" in res["stdout"]
+            assert res["retcode"] == 0
+
+        assert self.hive_bytes() == before, "hive must stay unchanged"
+        sudo_unlink(backup_file)
+
+    def assert_rejected(self, snapshot, example_tmpdir, bad_file, message):
+        """nothing changes and nothing is backed up"""
+        backup_dir = str(example_tmpdir / "backup")
+        before = self.hive_bytes()
+
+        cmd_opts = self.build_opts(["--restore", bad_file, "--backup", backup_dir])
+        for res in snapshot_cli(snapshot, cmd_opts, sudo=True):
+            retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
+            assert message in stderr
+            assert "Nothing changed." in stderr
+            assert "Fast Startup" not in stderr
+            assert "BACKUP" not in stdout
+            assert retcode == 1
+
+        assert self.hive_bytes() == before, "hive must stay unchanged"
+        assert sudo_exists(backup_dir) is False, "no backup should be made"
+
+    def test_not_a_hive(self, suite_snapshot, example_tmpdir):
+        bad_file = str(example_tmpdir / "hostname")
+        shutil.copy("/etc/hostname", bad_file)
+
+        self.assert_rejected(suite_snapshot, example_tmpdir, bad_file, "isn't a Windows registry hive.")
+
+    def test_truncated_hive(self, suite_snapshot, example_tmpdir):
+        bad_file = str(example_tmpdir / "SYSTEM-truncated")
+        with open(bad_file, "wb") as f:
+            f.write(self.hive_bytes()[:4096])
+
+        self.assert_rejected(suite_snapshot, example_tmpdir, bad_file, "has 4096 bytes, but the Windows registry")
+
+
 READONLY_WIN_MOUNT_POINT = os.path.join(os.sep, "mnt", "win-ro")
 # the same directory, read-write through the /src bind
 READONLY_WIN_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "win_readonly")
@@ -704,6 +786,19 @@ class TestReadOnlyHive:
             assert retcode == 1
 
         assert sudo_exists(backup_file_path) is False, "no backup should be made"
+
+    def test_restore(self, readonly_hive, tmpdir):
+        """#44: a restore is refused like a sync, before its backup"""
+        backup_file = str(tmpdir / "SYSTEM-readonly-restore")
+        shutil.copy(readonly_hive, backup_file)
+        backup_dir = str(tmpdir / "readonly-restore-backup")
+
+        res = cli_result(self.opts(["--restore", backup_file, "--backup", backup_dir]), sudo=True)
+        assert "is mounted read-only." in res["stderr"]
+        assert "BACKUP" not in res["stdout"]
+        assert res["retcode"] == 1
+        assert sudo_exists(backup_dir) is False, "no backup should be made"
+        os.unlink(backup_file)
 
     def test_sync_all_dry_run(self):
         """#37: a dry run writes nothing, so it works on a read-only mount"""

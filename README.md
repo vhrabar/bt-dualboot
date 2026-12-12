@@ -171,6 +171,23 @@ bt-dualboot: error: Neither backup option given!
         as possible after ensure Windows boots and works correctly.
 ```
 
+Backups are readable by root only. After a backup the application prints the command that restores it.
+
+### --restore
+
+`--restore` puts a backup back in place of the Windows Registry Hive file:
+
+```console
+$ sudo bt-dualboot --restore /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-00-00 --win /mnt/win
+> BACKUP /mnt/win/Windows/System32/config/SYSTEM to /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-05-00
+  To restore: sudo bt-dualboot --restore /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-05-00 --win /mnt/win
+> RESTORE /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-00-00 to /mnt/win/Windows/System32/config/SYSTEM
+```
+
+- The file must be a registry hive of the same size as the current one. A sync never changes the size, so a different size means it's a backup of another hive, or Windows has changed the hive since. Such a file is refused and nothing changes.
+- The current hive is backed up first, to `--backup [path]` or the default directory, so a restore can be undone too. `--no-backup` can't be used.
+- Use `--dry-run` to run the checks without changing anything.
+
 ### --win /mnt/win/path/
 
 By default the application recognizes and uses the mounted Windows partition. If it isn't found, or more than one Windows partition exists, you have to provide the mount point with the `--win` parameter.
@@ -233,7 +250,7 @@ This application implements the approach suggested in this [comment](https://uni
 $ bt-dualboot -h
 usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
-                   [--sync-all] [-n] [-b [path]]
+                   [--sync-all] [-n] [--restore FILE] [-b [path]]
 
 Sync bluetooth keys from Linux to Windows (v0.1.3)
 
@@ -254,6 +271,8 @@ Sync keys:
 
 Backup Windows Registry:
   -n, --no-backup       process without backup
+  --restore FILE        [root required] restore a backup, backing up the
+                        current Registry first
   -b [path], --backup [path]
                         path to backup directory, default: /var/backup/bt-dualboot
 ```

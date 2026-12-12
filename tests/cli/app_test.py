@@ -5,7 +5,7 @@ import pytest
 from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.bt_sync_manager import BtSyncManager
 from bt_dualboot.cli import app, tools
-from bt_dualboot.windows_registry import RegistryError
+from bt_dualboot.windows_registry import InvalidBackupError, RegistryError
 from tests.fake_key_store import FakeKeyStore
 
 
@@ -209,7 +209,10 @@ def test_backup_prints_quoted_restore_command(monkeypatch, capsys):
     target = run_sync_with_backup(monkeypatch, ["--backup", "/my backups"])
 
     stdout = capsys.readouterr().out
-    assert "  To restore: sudo cp '/my backups/SYSTEM-backup' /Windows/SYSTEM\n" in stdout
+    assert (
+        "  To restore: sudo bt-dualboot --restore '/my backups/SYSTEM-backup' --win /test/windows\n"
+        in stdout
+    )
     assert target.backups == [("/my backups", False, False)], "a user directory isn't owned"
 
 
@@ -270,3 +273,104 @@ def test_list_skips_writability_check(read_only_windows, monkeypatch):
     app.main()
 
     assert read_only_windows == []
+
+
+def run_restore(monkeypatch, opts, target=None):
+    """Runs `--restore <opts>` against a fake Windows key store, returns the store"""
+    if target is None:
+        target = FakeKeyStore("Windows")
+    monkeypatch.setattr(app.Application, "_windows_key_store", lambda self: target)
+    monkeypatch.setattr(app, "require_chntpw_package", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--win", "/test/windows", "--restore", *opts])
+    app.main()
+    return target
+
+
+def test_restore_backs_up_to_default_dir_first(monkeypatch, capsys):
+    target = run_restore(monkeypatch, ["/backups/SYSTEM-1"])
+
+    assert target.backups == [(app.DEFAULT_BACKUP_PATH, False, True)]
+    assert target.restores == [("/backups/SYSTEM-1", False)]
+    stdout = capsys.readouterr().out
+    assert stdout.index("> BACKUP") < stdout.index("> RESTORE /backups/SYSTEM-1 to /Windows/SYSTEM\n")
+
+
+def test_restore_backs_up_to_given_dir(monkeypatch):
+    target = run_restore(monkeypatch, ["/backups/SYSTEM-1", "--backup", "/elsewhere"])
+
+    assert target.backups == [("/elsewhere", False, False)]
+
+
+def test_restore_dry_run(monkeypatch, capsys):
+    target = run_restore(monkeypatch, ["/backups/SYSTEM-1", "--dry-run"])
+
+    assert target.restores == [("/backups/SYSTEM-1", True)]
+    assert target.backups == [(app.DEFAULT_BACKUP_PATH, True, True)]
+    assert "> DRY RUN RESTORE /backups/SYSTEM-1 to /Windows/SYSTEM\n" in capsys.readouterr().out
+
+
+def test_restore_does_not_need_bluez_dir(monkeypatch):
+    def no_bluez(self):
+        raise AssertionError("a restore must not read Linux keys")
+
+    monkeypatch.setattr(app.Application, "_sync_manager", no_bluez)
+
+    run_restore(monkeypatch, ["/backups/SYSTEM-1"])
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_invalid_backup_stops_before_backup(dry_run, monkeypatch, capsys):
+    """ a bad file is rejected before anything is written, without the read-only hints"""
+    target = FakeKeyStore("Windows", backup_error=InvalidBackupError("/etc/hostname isn't a Windows registry hive."))
+    opts = ["/etc/hostname", *(["--dry-run"] if dry_run else [])]
+
+    with pytest.raises(SystemExit) as exc_info:
+        run_restore(monkeypatch, opts, target=target)
+
+    assert exc_info.value.code == "ERROR: /etc/hostname isn't a Windows registry hive.\nNothing changed."
+    assert target.backups == []
+    assert target.restores == []
+    assert "> " not in capsys.readouterr().out
+
+
+def test_read_only_windows_stops_restore_before_backup(read_only_windows, monkeypatch):
+    target = FakeKeyStore("Windows")
+
+    with pytest.raises(SystemExit, match="mounted read-only"):
+        run_restore(monkeypatch, ["/backups/SYSTEM-1"], target=target)
+
+    assert read_only_windows == ["/test/windows"]
+    assert target.checked_backups == ["/backups/SYSTEM-1"], "the file is checked first"
+    assert target.backups == []
+    assert target.restores == []
+
+
+def test_restore_dry_run_skips_writability_check(read_only_windows, monkeypatch):
+    run_restore(monkeypatch, ["/backups/SYSTEM-1", "--dry-run"])
+
+    assert read_only_windows == []
+
+
+@pytest.mark.parametrize(
+    "opts, message",
+    [
+        (["-l"], "`--restore` can't be used alongside with `-l`, `--sync` or `--sync-all`"),
+        (["--sync-all"], "`--restore` can't be used alongside with"),
+        (["--sync", "AA:BB:CC:DD:EE:FF"], "`--restore` can't be used alongside with"),
+        (["--no-backup"], "`--restore` always backs up the current Registry first"),
+    ],
+)
+def test_restore_rejects_other_actions(opts, message, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--restore", "/backups/SYSTEM-1", *opts])
+
+    with pytest.raises(SystemExit) as exc_info:
+        app.parse_argv()
+
+    assert exc_info.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+def test_restore_alone_is_a_valid_command(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["bt-dualboot", "--restore", "/backups/SYSTEM-1"])
+
+    assert app.parse_argv().restore == "/backups/SYSTEM-1"

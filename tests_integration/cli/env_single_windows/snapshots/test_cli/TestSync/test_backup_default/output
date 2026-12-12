@@ -3,7 +3,7 @@ RETCODE=0
 STDOUT:
 =======
 > BACKUP /mnt/win/Windows/System32/config/SYSTEM to /var/backup/bt-dualboot/SYSTEM-2020-12-24--20-30-00
-  To restore: sudo cp /var/backup/bt-dualboot/SYSTEM-2020-12-24--20-30-00 /mnt/win/Windows/System32/config/SYSTEM
+  To restore: sudo bt-dualboot --restore /var/backup/bt-dualboot/SYSTEM-2020-12-24--20-30-00 --win /mnt/win
 synced C2:9E:1D:E2:3D:A5 successfully
 
 -------------------------------------------------------------

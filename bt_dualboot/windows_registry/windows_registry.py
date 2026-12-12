@@ -1,11 +1,12 @@
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from configparser import ConfigParser
 from datetime import datetime
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 WINDOWS10_REGISTRY_PATH = os.path.join("Windows", "System32", "config", "SYSTEM")
 
@@ -17,9 +18,16 @@ FALLBACK_CONTROL_SET = "ControlSet001"
 BACKUP_DIR_MODE = 0o700
 BACKUP_FILE_MODE = 0o600
 
+# first bytes of every registry hive file
+HIVE_SIGNATURE = b"regf"
+
 
 class RegistryError(Exception):
     """The Windows registry hive couldn't be read or written"""
+
+
+class InvalidBackupError(RegistryError):
+    """The file given for a restore isn't a backup of the hive"""
 
 
 def warn(message):
@@ -220,6 +228,99 @@ class WindowsRegistry:
             copy_private(target_file_path, backup_file_path)
 
         return backup_file_path, target_file_path
+
+    def check_backup(self, backup_file_path):
+        """Checks the file can be restored over the hive
+
+        `reged -N -E` never changes the size of the hive, so a backup made by this tool
+        has the size of the hive it was made from.
+
+        Args:
+            backup_file_path (str)
+
+        Raises:
+            InvalidBackupError: not a file, not a hive, or not the size of the hive
+            RegistryError: the hive doesn't exist
+        """
+        target_file_path = self._registry_file()
+        if not os.path.isfile(target_file_path):
+            raise RegistryError(f"The Windows registry {target_file_path} doesn't exist.")
+
+        if not os.path.isfile(backup_file_path):
+            raise InvalidBackupError(f"{backup_file_path} isn't a file.")
+
+        try:
+            with open(backup_file_path, "rb") as f:
+                signature = f.read(len(HIVE_SIGNATURE))
+        except OSError as err:
+            raise InvalidBackupError(f"Couldn't read {backup_file_path}: {err.strerror}.") from err
+
+        if signature != HIVE_SIGNATURE:
+            raise InvalidBackupError(f"{backup_file_path} isn't a Windows registry hive.")
+
+        backup_size = os.path.getsize(backup_file_path)
+        target_size = os.path.getsize(target_file_path)
+        if backup_size != target_size:
+            raise InvalidBackupError(
+                f"{backup_file_path} has {backup_size} bytes, but the Windows registry "
+                f"{target_file_path} has {target_size} bytes: it's a backup of another hive, "
+                "or Windows has changed the hive since."
+            )
+
+    def restore(self, backup_file_path, dry_run):
+        """Puts a backup made by `.backup` back in place of the hive
+
+        !updates Windows Hive file
+
+        The backup is copied next to the hive and renamed over it, so the hive is never
+        left half-written. The hive keeps its mode and owner.
+
+        Args:
+            backup_file_path (str)
+            dry_run (bool): check, but don't perform actions
+
+        Returns:
+            str: target_file_path
+
+        Raises:
+            InvalidBackupError, RegistryError: @see .check_backup
+        """
+        self.check_backup(backup_file_path)
+        target_file_path = self._registry_file()
+
+        if dry_run is True:
+            return target_file_path
+
+        target_stat = os.stat(target_file_path)
+        target_dir, target_name = os.path.split(target_file_path)
+        try:
+            with NamedTemporaryFile(dir=target_dir, prefix=f".{target_name}-", delete=False) as tmp:
+                tmp_path = tmp.name
+                with open(backup_file_path, "rb") as source:
+                    shutil.copyfileobj(source, tmp)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+        except OSError as err:
+            raise RegistryError(
+                f"Couldn't write next to the Windows registry {target_file_path}: {err.strerror}."
+            ) from err
+
+        try:
+            # best effort: NTFS mounts may have no owners or modes to set
+            os.chmod(tmp_path, stat.S_IMODE(target_stat.st_mode))
+            os.chown(tmp_path, target_stat.st_uid, target_stat.st_gid)
+        except OSError:
+            pass
+
+        try:
+            os.replace(tmp_path, target_file_path)
+        except OSError as err:
+            os.unlink(tmp_path)
+            raise RegistryError(
+                f"Couldn't replace the Windows registry {target_file_path}: {err.strerror}."
+            ) from err
+
+        return target_file_path
 
     def export_as_config(self, reg_key):
         """Exports given registry key as `ConfigParser` instance

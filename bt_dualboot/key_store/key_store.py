@@ -40,3 +40,15 @@ class KeyStore(ABC):
         Returns:
             (str, str): backup_file_path, target_file_path
         """
+
+    def restore(self, backup_file_path, dry_run):
+        """Puts a backup made by `.backup` back in place
+
+        Args:
+            backup_file_path (str)
+            dry_run (bool): check, but don't perform actions
+
+        Returns:
+            str: target_file_path
+        """
+        raise NotImplementedError(f"{self.name} key store can't restore a backup")

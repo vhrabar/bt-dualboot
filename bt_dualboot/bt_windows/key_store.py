@@ -35,3 +35,19 @@ class WindowsKeyStore(KeyStore):
 
     def backup(self, backup_path, dry_run, owned_dir=False):
         return self.windows_registry.backup(backup_path, dry_run=dry_run, owned_dir=owned_dir)
+
+    def check_backup(self, backup_file_path):
+        """
+        Raises:
+            InvalidBackupError, RegistryError: @see WindowsRegistry.check_backup
+        """
+        self.windows_registry.check_backup(backup_file_path)
+
+    def restore(self, backup_file_path, dry_run):
+        """
+        !updates Windows Hive file
+
+        Raises:
+            InvalidBackupError, RegistryError: @see WindowsRegistry.restore
+        """
+        return self.windows_registry.restore(backup_file_path, dry_run=dry_run)

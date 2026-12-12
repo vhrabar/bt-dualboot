@@ -10,7 +10,7 @@ from bt_dualboot.bt_linux.key_store import LinuxKeyStore
 from bt_dualboot.bt_sync_manager import BtSyncManager, DeviceNotFoundError
 from bt_dualboot.bt_windows.key_store import WindowsKeyStore
 from bt_dualboot.win_mount import locate_windows_mount_points
-from bt_dualboot.windows_registry import RegistryError, WindowsRegistry
+from bt_dualboot.windows_registry import InvalidBackupError, RegistryError, WindowsRegistry
 
 from .tools import (
     is_debug,
@@ -56,6 +56,8 @@ def _argv_parser():
     args_sync    .add_argument("--sync",                help="[root required] sync specified device",         nargs="+", metavar="MAC", type=mac_str)
     args_sync    .add_argument("--sync-all",            help="[root required] sync all paired devices",       action="store_true")
     args_backup  .add_argument("-n", "--no-backup",     help="process without backup",                        action="store_true")
+    args_backup  .add_argument("--restore",             help="[root required] restore a backup, backing up the current Registry first",
+                                                                                                              metavar="FILE")
 
     # NOTE:
     #   default=False sets opts.backup=False when option doesn't set by user
@@ -108,6 +110,15 @@ Run with DEBUG=1 to see the reged output and the traceback."""
 
 
 @contextmanager
+def invalid_backup_handler():
+    """Report a file that can't be restored; the read-only and Fast Startup hints don't apply"""
+    try:
+        yield
+    except InvalidBackupError as err:
+        raise SystemExit(f"ERROR: {err}\nNothing changed.") from err
+
+
+@contextmanager
 def registry_error_handler():
     """Report RegistryError as a readable message; with DEBUG=1 keep the traceback"""
     try:
@@ -124,6 +135,7 @@ class Application:
         # fmt: off
         self.__windows_path         = None
         self.__windows_registry     = None
+        self.__windows_key_store    = None
         self.__sync_manager         = None
         # fmt: on
 
@@ -168,6 +180,17 @@ class Application:
             self.__windows_registry = WindowsRegistry(windows_path=self._windows_path())
         return self.__windows_registry
 
+    def _windows_key_store(self):
+        """
+        !cached
+
+        Returns:
+            WindowsKeyStore
+        """
+        if self.__windows_key_store is None:
+            self.__windows_key_store = WindowsKeyStore(self._windows_registry())
+        return self.__windows_key_store
+
     def _sync_manager(self):
         """
         !cached
@@ -180,9 +203,19 @@ class Application:
             require_bt_dir_access(linux_key_store)
             self.__sync_manager = BtSyncManager(
                 source=linux_key_store,
-                target=WindowsKeyStore(self._windows_registry()),
+                target=self._windows_key_store(),
             )
         return self.__sync_manager
+
+    def _backup_key_store(self):
+        """
+        Returns:
+            KeyStore: the store to back up
+                NOTE: a restore doesn't read Linux keys, so it doesn't need the BlueZ directory
+        """
+        if self.opts.restore is not None:
+            return self._windows_key_store()
+        return self._sync_manager().target
 
     def is_dry_run(self):
         return self.opts.dry_run is True
@@ -207,6 +240,7 @@ class Application:
             self.opts.list
             or self.opts.sync is not None
             or self.opts.sync_all
+            or self.opts.restore is not None
             or _opt_backup(self.opts.backup) is not None
         )
 
@@ -215,8 +249,8 @@ class Application:
         Returns:
             bool: whether the given options write to the Windows partition
         """
-        is_sync = self.opts.sync is not None or self.opts.sync_all
-        return is_sync and not self.is_dry_run()
+        is_write = self.opts.sync is not None or self.opts.sync_all or self.opts.restore is not None
+        return is_write and not self.is_dry_run()
 
     def list_devices(self):
         sync_manager = self._sync_manager()
@@ -268,7 +302,7 @@ class Application:
         if backup_path is True:
             backup_path = DEFAULT_BACKUP_PATH
 
-        saved_filename, restore_filename = self._sync_manager().target.backup(
+        saved_filename, restore_filename = self._backup_key_store().backup(
             backup_path,
             dry_run=self.is_dry_run(),
             owned_dir=backup_path == DEFAULT_BACKUP_PATH,
@@ -281,8 +315,32 @@ class Application:
         print(f"> {' '.join(heading)} {restore_filename} to {saved_filename}")
 
         if not self.is_dry_run():
-            restore_cmd = f"sudo cp {shlex.quote(saved_filename)} {shlex.quote(restore_filename)}"
+            restore_cmd = shlex.join(
+                ["sudo", APP_NAME, "--restore", saved_filename, "--win", self._windows_path()]
+            )
             print(f"  To restore: {restore_cmd}")
+
+    def check_restore(self, backup_file_path):
+        """Rejects a file that can't be restored, before anything is written"""
+        with invalid_backup_handler():
+            self._windows_key_store().check_backup(backup_file_path)
+
+    def restore(self, backup_file_path):
+        """Restores the hive from given backup
+
+        Args:
+            backup_file_path (str)
+        """
+        with invalid_backup_handler():
+            target_filename = self._windows_key_store().restore(
+                backup_file_path, dry_run=self.is_dry_run()
+            )
+
+        heading = ["RESTORE"]
+        if self.is_dry_run():
+            heading.insert(0, "DRY RUN")
+
+        print(f"> {' '.join(heading)} {backup_file_path} to {target_filename}")
 
     def sync_devices(self, macs):
         """Sync specified devices
@@ -320,6 +378,9 @@ class Application:
         if self._needs_windows_location():
             require_univocal_windows_location(user_selected_location=self._opts_win_mount_point())
 
+        if self.opts.restore is not None:
+            self.check_restore(self.opts.restore)
+
         if self._writes_windows():
             # before the backup: a backup of a hive that can't be written is of no use
             require_writable_windows(self._windows_path())
@@ -331,8 +392,15 @@ class Application:
             self.list_devices()
 
         opt_backup = _opt_backup(self.opts.backup)
+        if opt_backup is None and self.opts.restore is not None:
+            # a restore always backs up the current hive first
+            opt_backup = True
+
         if opt_backup is not None:
             self.backup(opt_backup)
+
+        if self.opts.restore is not None:
+            self.restore(self.opts.restore)
 
         if self.opts.sync is not None:
             self.sync_devices(self.opts.sync)
@@ -363,7 +431,8 @@ def parse_argv():
         "list": False,
         "list_win_mounts": False,
         "sync_all": False,
-        "sync": None
+        "sync": None,
+        "restore": None,
     }
     # fmt: on
 
@@ -383,10 +452,22 @@ def parse_argv():
         parser.error("`--backup` can't be used alongside with `--no-backup`")
 
     is_sync = opts.sync_all is True or opts.sync is not None
+    is_restore = opts.restore is not None
+
+    if is_restore and (is_sync or opts.list):
+        parser.error("`--restore` can't be used alongside with `-l`, `--sync` or `--sync-all`")
+
+    if is_restore and opts.no_backup is True:
+        parser.error(
+            "`--restore` always backs up the current Registry first: `--no-backup` can't be used"
+        )
+
     is_backup_concern = opts.no_backup is True or opt_backup is not None
 
-    if is_backup_concern and not is_sync:
-        parser.error("--backup/--no-backup options makes sense only with --sync/--sync-all options")
+    if is_backup_concern and not (is_sync or is_restore):
+        parser.error(
+            "--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options"
+        )
 
     if is_sync and not is_backup_concern:
         msg = f"""Neither backup option given!\n

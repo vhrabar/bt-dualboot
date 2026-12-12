@@ -88,6 +88,19 @@ the backup is written to
 .TP
 .B \-n, \-\-no\-backup
 Write to the registry without taking a backup.
+.TP
+.BI \-\-restore " FILE"
+Put the backup
+.I FILE
+back in place of the registry hive. The file must be a registry hive of the
+same size as the current one, otherwise it is refused and nothing changes. The
+current hive is backed up first, to the
+.B \-\-backup
+path or the default directory;
+.B \-\-no\-backup
+can't be used. With
+.B \-\-dry\-run
+the checks run and nothing is written. Requires root.
 .PP
 One of
 .B \-\-backup
@@ -138,6 +151,14 @@ Sync a single device, backing up the registry first:
 .RS 4
 .nf
 sudo bt\-dualboot \-\-sync C2:9E:1D:E2:3D:A5 \-\-backup
+.fi
+.RE
+.PP
+Put a backup back:
+.PP
+.RS 4
+.nf
+sudo bt\-dualboot \-\-restore /var/backup/bt\-dualboot/SYSTEM\-2026\-12\-12\-\-10\-00\-00
 .fi
 .RE
 .SH SEE ALSO

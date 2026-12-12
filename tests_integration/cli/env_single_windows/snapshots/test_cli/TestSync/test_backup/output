@@ -3,7 +3,7 @@ RETCODE=0
 STDOUT:
 =======
 > BACKUP /mnt/win/Windows/System32/config/SYSTEM to /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestSync/test_backup/subdir/SYSTEM-2020-12-24--20-30-00
-  To restore: sudo cp /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestSync/test_backup/subdir/SYSTEM-2020-12-24--20-30-00 /mnt/win/Windows/System32/config/SYSTEM
+  To restore: sudo bt-dualboot --restore /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestSync/test_backup/subdir/SYSTEM-2020-12-24--20-30-00 --win /mnt/win
 synced C2:9E:1D:E2:3D:A5 successfully
 
 -------------------------------------------------------------

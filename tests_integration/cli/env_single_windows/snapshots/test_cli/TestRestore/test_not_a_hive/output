@@ -1,0 +1,12 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=1
+STDOUT:
+=======
+
+-------------------------------------------------------------
+STDERR:
+=======
+ERROR: /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestRestore/test_not_a_hive/hostname isn't a Windows registry hive.
+Nothing changed.
+
+-------------------------------------------------------------
