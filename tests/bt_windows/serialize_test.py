@@ -26,14 +26,14 @@ def ble(mac="E1:5A:7C:3B:9D:01", rand=9862138215374452257, ediv=41253):
 
 class Test__reg_section_key:
     def test_classic_uses_adapter_section(self):
-        assert reg_section_key(classic()) == KEYS + r"\a46b6c9de2fb"
+        assert reg_section_key(classic(), KEYS) == KEYS + r"\a46b6c9de2fb"
 
     def test_ble_uses_device_subsection(self):
-        assert reg_section_key(ble()) == KEYS + r"\a46b6c9de2fb\e15a7c3b9d01"
+        assert reg_section_key(ble(), KEYS) == KEYS + r"\a46b6c9de2fb\e15a7c3b9d01"
 
     def test_no_keys_raises_registry_error(self):
         with raises(RegistryError, match="Missing pairing key or long term key"):
-            reg_section_key(BluetoothDevice(mac="E3:5A:7C:3B:9D:03", adapter_mac=ADAPTER_MAC))
+            reg_section_key(BluetoothDevice(mac="E3:5A:7C:3B:9D:03", adapter_mac=ADAPTER_MAC), KEYS)
 
 
 class Test__rand_ediv:
@@ -53,13 +53,13 @@ class Test__rand_ediv:
 
 class Test__for_win_import:
     def test_classic(self):
-        assert for_win_import(classic()) == (
+        assert for_win_import(classic(), KEYS) == (
             KEYS + r"\a46b6c9de2fb",
             {'"a4bfc6d0e5ff"': "hex:a5,15,cb,e4,e8,f2,e2,36,ff,99,9c,0a,53,36,9e,f6"},
         )
 
     def test_ble(self):
-        assert for_win_import(ble()) == (
+        assert for_win_import(ble(), KEYS) == (
             KEYS + r"\a46b6c9de2fb\e15a7c3b9d01",
             {
                 '"LTK"': "hex:e1,5a,7c,3b,9d,01,e1,5a,7c,3b,9d,01,e1,5a,7c,3b",
@@ -72,21 +72,23 @@ class Test__for_win_import:
         """building registry keys for a device without keys raises RegistryError"""
         device = BluetoothDevice(mac="E3:5A:7C:3B:9D:03", adapter_mac=ADAPTER_MAC)
         with raises(RegistryError, match="neither pairing key, nor long term key"):
-            for_win_import(device)
+            for_win_import(device, KEYS)
 
 
 class Test__devices_to_import_dict:
     def test_merges_classic_devices_of_one_adapter(self):
         """#25: devices sharing an adapter section must not overwrite each other"""
         for_import = devices_to_import_dict(
-            [classic(), classic(mac="C2:9E:1D:E2:3D:A5", pairing_key="00" * 16)]
+            [classic(), classic(mac="C2:9E:1D:E2:3D:A5", pairing_key="00" * 16)], KEYS
         )
 
         assert list(for_import) == [KEYS + r"\a46b6c9de2fb"]
         assert sorted(for_import[KEYS + r"\a46b6c9de2fb"]) == ['"a4bfc6d0e5ff"', '"c29e1de23da5"']
 
     def test_ble_devices_get_own_sections(self):
-        for_import = devices_to_import_dict([classic(), ble(), ble(mac="E2:5A:7C:3B:9D:02", rand=0, ediv=0)])
+        for_import = devices_to_import_dict(
+            [classic(), ble(), ble(mac="E2:5A:7C:3B:9D:02", rand=0, ediv=0)], KEYS
+        )
 
         assert sorted(for_import) == [
             KEYS + r"\a46b6c9de2fb",
@@ -95,4 +97,4 @@ class Test__devices_to_import_dict:
         ]
 
     def test_empty(self):
-        assert devices_to_import_dict([]) == {}
+        assert devices_to_import_dict([], KEYS) == {}

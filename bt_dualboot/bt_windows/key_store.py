@@ -1,7 +1,7 @@
 from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.key_store import KeyStore
 
-from .devices import get_devices
+from .devices import bt_keys_path, get_devices
 from .serialize import devices_to_import_dict
 
 
@@ -28,7 +28,7 @@ class WindowsKeyStore(KeyStore):
         Raises:
             RegistryError
         """
-        for_import = devices_to_import_dict(devices)
+        for_import = devices_to_import_dict(devices, bt_keys_path(self.windows_registry))
 
         if dry_run is not True:
             self.windows_registry.import_dict(for_import)

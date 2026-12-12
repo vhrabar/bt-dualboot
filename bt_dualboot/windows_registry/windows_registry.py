@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -7,6 +8,10 @@ from datetime import datetime
 from tempfile import TemporaryDirectory
 
 WINDOWS10_REGISTRY_PATH = os.path.join("Windows", "System32", "config", "SYSTEM")
+
+# Windows boots from the ControlSet named by SYSTEM\Select\Current; this one is used
+# only when it can't be read
+FALLBACK_CONTROL_SET = "ControlSet001"
 
 # a hive backup holds secrets: only its owner (root) may read it
 BACKUP_DIR_MODE = 0o700
@@ -123,7 +128,7 @@ class WindowsRegistry:
         self.windows_path = windows_path
         self.relative_registry_path = relative_registry_path
 
-        self._bt_keys_rpath = r"ControlSet001\Services\BTHPORT\Parameters\Keys"
+        self._current_control_set = None
 
     @classmethod
     def exchange_prefix(cls):
@@ -151,7 +156,7 @@ class WindowsRegistry:
         """Exports given registry key as text
         Args:
             reg_key (str): key for export
-                NOTE:   key should be relative to Hive file. For example, "ControlSet001" placed in root of "SYSTEM" file.
+                NOTE:   key should be relative to Hive file. For example, "Select" placed in root of "SYSTEM" file.
                         @see chntpw and reged manuals for details
 
         Returns:
@@ -159,7 +164,7 @@ class WindowsRegistry:
         """
         with TemporaryDirectory() as temp_dir_name:
             exported_reg_filename = os.path.join(temp_dir_name, "exported.reg")
-            # SAMPLE: reged -x ./Windows/System32/config/SYSTEM PREFIX "ControlSet001\Services\...." out.reg
+            # SAMPLE: reged -x ./Windows/System32/config/SYSTEM PREFIX "ControlSet002\Services\...." out.reg
             export_cmd = [
                 "reged",
                 "-x",
@@ -230,6 +235,37 @@ class WindowsRegistry:
         reg_data = ConfigParser(interpolation=None)
         reg_data.read_string(self.export(reg_key))
         return reg_data
+
+    def current_control_set(self):
+        """The ControlSet Windows boots from, read from `Select\\Current`
+
+        !cached
+
+        It is `ControlSet002` (or later) after a "Last Known Good" recovery: keys written
+        to another ControlSet are ignored by Windows.
+
+        Returns:
+            str: kind of 'ControlSet002'; FALLBACK_CONTROL_SET when `Select\\Current` is missing or invalid
+        """
+        if self._current_control_set is None:
+            self._current_control_set = self._read_current_control_set()
+        return self._current_control_set
+
+    def _read_current_control_set(self):
+        select = self.export_as_config("Select")
+        # ConfigParser lower-cases option names; reged keeps the quotes
+        current = select.get(self.with_prefix("Select"), '"current"', fallback=None)
+
+        match = re.fullmatch(r"dword:([0-9a-fA-F]{8})", current or "")
+        number = int(match.group(1), 16) if match is not None else 0
+        if not 1 <= number <= 999:
+            warn(
+                f"Couldn't read the active ControlSet (Select\\Current={current}) "
+                f"from {self._registry_file()}, using {FALLBACK_CONTROL_SET}."
+            )
+            return FALLBACK_CONTROL_SET
+
+        return f"ControlSet{number:03d}"
 
     def import_dict(self, data_dict, safe=True, auto_prefix=True):
         """Imports given dict into Windows registry
