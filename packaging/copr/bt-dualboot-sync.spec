@@ -3,7 +3,7 @@
 %global forgeurl https://github.com/vhrabar/bt-dualboot
 %global srcname  bt-dualboot
 
-%{!?pkg_version:%global pkg_version 0.1.5}
+%{!?pkg_version:%global pkg_version 0.2.0}
 
 Name:           bt-dualboot-sync
 Version:        %{pkg_version}
@@ -56,6 +56,60 @@ install -Dpm 0644 packaging/bt-dualboot.1 %{buildroot}%{_mandir}/man1/bt-dualboo
 %{_mandir}/man1/bt-dualboot.1*
 
 %changelog
+* Sun Dec 13 2026 Vedran Hrabar <vedran.hrabar@outlook.com> - 0.2.0-1
+- Security: Registry backups are readable by root only: the backup is
+  created with mode `0600` in a directory with mode `0700`. A backup is a
+  full copy of the `SYSTEM` hive, which holds secrets, but it used to take
+  the hive's own mode (often `0777` on NTFS mounts) or the default umask.
+  The default directory `/var/backup/bt-dualboot`, and backups that earlier
+  versions left in it, are made private. A directory given with `--backup`
+  is never changed; the tool warns when other users can access it.
+- Added: `--restore FILE` puts a registry backup back. The file must be a
+  registry hive of the same size as the current one, since a sync never
+  changes the hive's size; otherwise it is refused and nothing changes. The
+  current hive is backed up first, to `--backup [path]` or the default
+  directory, so a restore can be undone too. The hive is replaced in one
+  step, so an interruption never leaves it half-written. `--dry-run` runs
+  the checks only. The hint printed after a backup now gives the `--restore`
+  command instead of `cp`.
+- Added: `--json` prints the result of any command as one JSON document on
+  stdout, for scripts: the device lists, the backup, the synced devices, the
+  restored file, and on failure an error with exit status 1. Devices carry
+  their adapter and key kind. Warnings stay on stderr, so the output always
+  parses. The schema is documented in the README.
+- Added: `--sync`, `--sync-all` and `--restore` refuse to write to a Windows
+  partition that is mounted read-only, and say how to remount it, or on
+  which Windows is hibernated or was shut down with Fast Startup, where
+  Windows would resume with its own copy of the registry and drop the keys.
+  The check runs before the backup, so a failed sync leaves no backup
+  behind. `-l` and `--dry-run` still work on such a partition.
+- Changed: Devices are matched by Bluetooth adapter, device MAC and key kind
+  (classic or LE) instead of by MAC alone. A dual-mode device, which has
+  both a classic and an LE key, is listed and synced once per key kind, and
+  `-l` adds the key kind and adapter for a device listed more than once.
+  `--sync MAC` syncs every adapter and key kind of that device that needs
+  it.
+- Changed: `--bot` is kept unchanged for existing scripts but is now legacy:
+  use `--json`. It can't be combined with `--json`.
+- Changed: Python 3.15 is listed as supported.
+- Fixed: Pairing keys are read from and written to the ControlSet Windows
+  boots from, as named by `Select\Current`. After a "Last Known Good
+  Configuration" recovery that is `ControlSet002`, and keys written to
+  `ControlSet001` were ignored by Windows.
+- Fixed: A device paired with two Linux adapters is no longer taken for a
+  Linux and Windows pair: `--sync-all` wrote one adapter's key into Windows
+  under the other.
+- Fixed: Dual-mode devices sync both keys. Paired in Windows as both classic
+  and LE, such a device was missing from every list behind a misleading
+  warning; paired as classic only, it showed as synced while its LE key
+  differed, and only the classic key was ever written.
+- Fixed: Only BlueZ's own `ADAPTER/DEVICE/info` files are read, so a copy of
+  an `info` file elsewhere in `/var/lib/bluetooth`, such as a backup one
+  folder too deep, no longer crashes the tool. A device whose `info` can't
+  be read or parsed is skipped with a warning, and the other devices still
+  list and sync. An unreadable file used to show silently as a device
+  without keys.
+
 * Fri Nov 27 2026 Vedran Hrabar <vedran.hrabar@outlook.com> - 0.1.5-1
 - Fixed: The release is published to PyPI again; 0.1.4 never reached it. Its
   build failed because the source distribution included the test data, whose
