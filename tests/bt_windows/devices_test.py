@@ -1,5 +1,6 @@
-from .shared_fixtures import *
 from bt_dualboot.bt_windows.devices import *
+
+from .shared_fixtures import *
 
 #
 # NOTE: helper `wp()` imported from `tests.windows_registry.shared_fixtures`

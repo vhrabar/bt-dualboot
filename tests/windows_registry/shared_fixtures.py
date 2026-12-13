@@ -1,6 +1,7 @@
-from pytest import fixture
 import os
 import shutil
+
+from pytest import fixture
 
 from bt_dualboot.windows_registry import WindowsRegistry
 

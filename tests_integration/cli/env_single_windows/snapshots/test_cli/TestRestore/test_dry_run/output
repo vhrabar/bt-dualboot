@@ -1,0 +1,12 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=0
+STDOUT:
+=======
+> DRY RUN BACKUP /mnt/win/Windows/System32/config/SYSTEM to /var/backup/bt-dualboot/SYSTEM-2020-12-24--20-30-00
+> DRY RUN RESTORE /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestRestore/test_dry_run/sync/SYSTEM-2020-12-24--20-30-00 to /mnt/win/Windows/System32/config/SYSTEM
+
+-------------------------------------------------------------
+STDERR:
+=======
+
+-------------------------------------------------------------

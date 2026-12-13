@@ -8,4 +8,3 @@ done
 
 dev/pre-release/lint-all
 dev/start-tests-all --flags pre-release $@
-

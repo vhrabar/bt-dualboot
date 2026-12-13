@@ -21,4 +21,3 @@ RUN sudo chmod -R uo+rw /mnt/win/Windows/System32/config \
   # since test app invoked with sudo we have to setup faketime for system-wide environment too
   && sudo pip install libfaketime \
   && curl -LsSf https://astral.sh/uv/install.sh | sh
-

@@ -1,4 +1,5 @@
 import re
+
 from bt_dualboot import __version__
 from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.cli.tools import print_devices_list
@@ -22,11 +23,12 @@ def test_version():
 
             if res is not None:
                 pyproject_toml_version = res.groups()[0]
-                assert __version__ == pyproject_toml_version, \
+                assert __version__ == pyproject_toml_version, (
                     "version mismatch between pyproject.toml and bt_dualboot.__version__; invoke dev/pre-release/update-version to fix"
+                )
                 return
 
-    assert False, "no version= found in pyproject.toml"
+    raise AssertionError("no version= found in pyproject.toml")
 
 
 class Test__print_devices_list:
@@ -38,12 +40,12 @@ class Test__print_devices_list:
             ],
             bot=True,
         )
-        stdout, stderr = capsys.readouterr()
+        stdout, _stderr = capsys.readouterr()
         assert stdout == "cap AA:BB:CC:11 Device Name #1\ncap AA:BB:CC:22 Device Name #2\n"
 
     def test_bot_none(self, capsys):
         _print_with_common_args([], bot=True)
-        stdout, stderr = capsys.readouterr()
+        stdout, _stderr = capsys.readouterr()
         assert stdout == "cap NONE\n"
 
     def test_two_devices(self, capsys, snapshot):
@@ -53,10 +55,10 @@ class Test__print_devices_list:
                 BluetoothDevice(mac="AA:BB:CC:22", name="Device Name #2"),
             ],
         )
-        stdout, stderr = capsys.readouterr()
+        stdout, _stderr = capsys.readouterr()
         snapshot.assert_match(stdout, "stdout")
 
     def test_none(self, capsys, snapshot):
         _print_with_common_args([])
-        stdout, stderr = capsys.readouterr()
+        stdout, _stderr = capsys.readouterr()
         snapshot.assert_match(stdout, "stdout")

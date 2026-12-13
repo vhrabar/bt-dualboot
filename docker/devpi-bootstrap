@@ -14,4 +14,3 @@ devpi use http://localhost:3141
 devpi login root --password topsecret
 devpi index --create test
 devpi logout
-

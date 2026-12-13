@@ -33,7 +33,9 @@ def extract_info(device_info_path):
     """
     # BlueZ values are literal: `%` in a device name is not an interpolation
     config = ConfigParser(interpolation=None)
-    config.read(device_info_path)
+    # unlike .read(), raises OSError for an unreadable file instead of returning no keys
+    with open(device_info_path) as f:
+        config.read_file(f, source=device_info_path)
     link_key = config.get("LinkKey", "Key", fallback=None)
     long_term_key = config.get("LongTermKey", "Key", fallback=None)
     ediv = config.get("LongTermKey", "EDiv", fallback=None)
@@ -53,6 +55,18 @@ def extract_info(device_info_path):
     # fmt: on
 
 
+def bluetooth_devices_factory(device_info_path):
+    """Build BluetoothDevice instances for given /path/to/info, one per key kind
+
+    Returns:
+        list<BluetoothDevice>: two for a dual-mode device (LinkKey and LongTermKey), else one
+
+    Raises:
+        @see `bluetooth_device_factory`
+    """
+    return bluetooth_device_factory(device_info_path).split_by_kind()
+
+
 def bluetooth_device_factory(device_info_path):
     """Build BluetoothDevice instance for given /path/to/info
 
@@ -61,9 +75,16 @@ def bluetooth_device_factory(device_info_path):
 
     Returns:
         BluetoothDevice
+
+    Raises:
+        ValueError: when the path isn't .../<adapter MAC>/<device MAC>/info or a value is invalid
+        configparser.Error: when the file can't be parsed
+        OSError: when the file can't be read
     """
 
     macs = extract_macs(device_info_path)
+    if macs is None:
+        raise ValueError(f"Not a device path: {device_info_path}")
     info = extract_info(device_info_path)
 
     return BluetoothDevice(

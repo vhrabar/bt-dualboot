@@ -1,0 +1,24 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=0
+STDOUT:
+=======
+{
+  "schema": 1,
+  "version": "{VERSION}",
+  "dry_run": false,
+  "windows_mount": "/mnt/win",
+  "backup": {
+    "file": "/tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestJson-restore-False/SYSTEM-2020-12-24--20-30-00",
+    "target": "/mnt/win/Windows/System32/config/SYSTEM"
+  },
+  "restored": {
+    "file": "/tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestJson-restore-sync-False/SYSTEM-2020-12-24--20-30-00",
+    "target": "/mnt/win/Windows/System32/config/SYSTEM"
+  }
+}
+
+-------------------------------------------------------------
+STDERR:
+=======
+
+-------------------------------------------------------------

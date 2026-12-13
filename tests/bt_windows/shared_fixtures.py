@@ -1,5 +1,7 @@
 from pytest import fixture
 
+from bt_dualboot.bt_windows.convert import *
+
 #
 # EPERIMENTAL:
 #   this module
@@ -7,8 +9,6 @@ from pytest import fixture
 #       * shares fixtures for other foreign modules
 #
 from tests.windows_registry.shared_fixtures import *
-
-from bt_dualboot.bt_windows.convert import *
 
 """
 Initializes and chekcs following test set.
@@ -178,10 +178,7 @@ def import_scheme(windows_registry, scheme, scheme_ble=None):
         for_import[reg_section] = {}
 
         for device_mac, pairing_key in devices.items():
-            if device_mac != "MasterIRK":
-                device_reg_key = mac_to_reg_key(device_mac)
-            else:
-                device_reg_key = device_mac
+            device_reg_key = mac_to_reg_key(device_mac) if device_mac != "MasterIRK" else device_mac
 
             for_import[reg_section][f'"{device_reg_key}"'] = hex_string_to_reg_value(pairing_key)
 

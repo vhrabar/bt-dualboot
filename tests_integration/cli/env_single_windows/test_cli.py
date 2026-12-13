@@ -1,29 +1,35 @@
-from pytest import fixture, mark
+import json
 import os
 import shutil
-import filecmp
-from operator import itemgetter
+import subprocess
 from contextlib import contextmanager
+from operator import itemgetter
 
-from tests.helpers import pytest_unwrap
-from tests_integration.helpers import cli_result, snapshot_cli_result, sudo_unlink, debug_shell
+from pytest import fixture, mark
+
+from bt_dualboot.cli.app import DEFAULT_BACKUP_PATH
+from bt_dualboot.windows_registry import WINDOWS10_REGISTRY_PATH, WindowsRegistry
 from tests.bt_windows.shared_fixtures import (
-    test_scheme,
-    import_devices,
-
     # valid for --sync
     MAC_NEED_SYNC_1,
     MAC_NEED_SYNC_2,
-
     # not valid for --sync
     # MAC_NO_WIN_PAIR_2,
     UNKNOWN_MAC_1,
     UNKNOWN_MAC_2,
+    import_devices,
+    test_scheme,
 )
-
-from bt_dualboot.windows_registry import WindowsRegistry, WINDOWS10_REGISTRY_PATH
-from bt_dualboot.cli.app import DEFAULT_BACKUP_PATH
-
+from tests.helpers import pytest_unwrap
+from tests_integration.helpers import (
+    cli_result,
+    debug_shell,
+    snapshot_cli_result,
+    sudo_cmp,
+    sudo_exists,
+    sudo_mode,
+    sudo_unlink,
+)
 
 OPTS_WIN_MOUNT = ["--win", "/mnt/win"]
 WIN_MOUNT_POINT = os.path.join(os.sep, "mnt", "win")
@@ -79,11 +85,13 @@ def assert_hive_backup_ok(tmpdir, target_backup_path, should_absent=False):
 
     backup_file_path = os.path.join(target_backup_path, "SYSTEM-2020-12-24--20-30-00")
     if should_absent is True:
-        assert os.path.exists(backup_file_path) is False, "Hive backup should NOT exist"
+        assert sudo_exists(backup_file_path) is False, "Hive backup should NOT exist"
     else:
-        assert filecmp.cmp(
-            reg_reference_file_path, backup_file_path, shallow=False
-        ), "Hive backup should equal to source"
+        assert sudo_cmp(str(reg_reference_file_path), backup_file_path), (
+            "Hive backup should equal to source"
+        )
+        assert sudo_mode(backup_file_path) == 0o600, "Hive backup should be private"
+        assert sudo_mode(target_backup_path) == 0o700, "backup directory should be private"
 
         os.unlink(reg_reference_file_path)
 
@@ -165,7 +173,9 @@ def test_backup_without_sync(snapshot):
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         retcode, stderr = itemgetter("retcode", "stderr")(res)
         assert (
-            stderr.find("--backup/--no-backup options makes sense only with --sync/--sync-all options")
+            stderr.find(
+                "--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options"
+            )
             > 0
         )
         assert retcode == 2
@@ -177,7 +187,9 @@ def test_no_backup_without_sync(snapshot):
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         retcode, stderr = itemgetter("retcode", "stderr")(res)
         assert (
-            stderr.find("--backup/--no-backup options makes sense only with --sync/--sync-all options")
+            stderr.find(
+                "--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options"
+            )
             > 0
         )
         assert retcode == 2
@@ -185,8 +197,7 @@ def test_no_backup_without_sync(snapshot):
 
 # $ --list-win-mounts
 def test_list_win_mounts(snapshot):
-    """should list Windows locations and exit 0 even when none is auto-discovered
-    """
+    """should list Windows locations and exit 0 even when none is auto-discovered"""
     for res in snapshot_cli(snapshot, ["--list-win-mounts"]):
         retcode, stdout = itemgetter("retcode", "stdout")(res)
         assert stdout.find("No Windows partitions found") > 0
@@ -222,11 +233,14 @@ def test_list_bot_sudo(snapshot):
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         assert res["retcode"] == 0
 
+
 # (root) # python3 -m bt_dualboot -l --bot
 def test_list_as_module_bot_sudo(snapshot):
     """should list bluetooth devices"""
     cmd_opts = ["-l", "--bot"]
-    for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True, launcher=["python3", "-m", "bt_dualboot"]):
+    for res in snapshot_cli_win(
+        snapshot, cmd_opts, sudo=True, launcher=["python3", "-m", "bt_dualboot"]
+    ):
         assert res["retcode"] == 0
 
 
@@ -626,6 +640,202 @@ class TestSyncAllDryRun(DryRunMixin, TestSyncAll):
     pass
 
 
+class TestRestore(BaseTestSync):
+    """--restore puts a backup back, and rejects a file that isn't one"""
+
+    FAKE_TIME = "@2020-12-24 20:30:00"
+    BACKUP_NAME = "SYSTEM-2020-12-24--20-30-00"
+
+    def hive_bytes(self):
+        with open(SYSTEM_REG, "rb") as f:
+            return f.read()
+
+    def sync_all_with_backup(self, backup_dir):
+        """--sync-all -b backup_dir, returns the backup file"""
+        res = cli_result(
+            self.build_opts(["--sync-all", "--backup", backup_dir]), sudo=True, fake_time=self.FAKE_TIME
+        )
+        assert res["retcode"] == 0, res["stderr"]
+        self.assert_after(["NONE"])
+        return os.path.join(backup_dir, self.BACKUP_NAME)
+
+    def test_restore(self, suite_snapshot, example_tmpdir):
+        """after a sync, --restore of its backup gives back the hive byte for byte"""
+        backup_file = self.sync_all_with_backup(str(example_tmpdir / "sync"))
+        restore_backup_dir = str(example_tmpdir / "restore")
+
+        cmd_opts = self.build_opts(["--restore", backup_file, "--backup", restore_backup_dir])
+        for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True, fake_time=self.FAKE_TIME):
+            retcode, stdout = itemgetter("retcode", "stdout")(res)
+            assert f"> RESTORE {backup_file} to {SYSTEM_REG}" in stdout
+            assert retcode == 0
+
+        assert sudo_cmp(backup_file, SYSTEM_REG), "hive should equal the backup"
+        self.assert_nothing_changed()
+
+        # the hive before the restore (synced) is backed up first
+        restore_backup = os.path.join(restore_backup_dir, self.BACKUP_NAME)
+        assert sudo_mode(restore_backup) == 0o600
+        assert not sudo_cmp(backup_file, restore_backup), "the synced hive is backed up, not the old one"
+
+        sudo_unlink(backup_file)
+        sudo_unlink(restore_backup)
+
+    def test_dry_run(self, suite_snapshot, example_tmpdir):
+        backup_file = self.sync_all_with_backup(str(example_tmpdir / "sync"))
+        before = self.hive_bytes()
+
+        cmd_opts = self.build_opts(["--restore", backup_file, "--dry-run"])
+        for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True, fake_time=self.FAKE_TIME):
+            assert f"> DRY RUN RESTORE {backup_file} to {SYSTEM_REG}" in res["stdout"]
+            assert res["retcode"] == 0
+
+        assert self.hive_bytes() == before, "hive must stay unchanged"
+        sudo_unlink(backup_file)
+
+    def assert_rejected(self, snapshot, example_tmpdir, bad_file, message):
+        """nothing changes and nothing is backed up"""
+        backup_dir = str(example_tmpdir / "backup")
+        before = self.hive_bytes()
+
+        cmd_opts = self.build_opts(["--restore", bad_file, "--backup", backup_dir])
+        for res in snapshot_cli(snapshot, cmd_opts, sudo=True):
+            retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
+            assert message in stderr
+            assert "Nothing changed." in stderr
+            assert "Fast Startup" not in stderr
+            assert "BACKUP" not in stdout
+            assert retcode == 1
+
+        assert self.hive_bytes() == before, "hive must stay unchanged"
+        assert sudo_exists(backup_dir) is False, "no backup should be made"
+
+    def test_not_a_hive(self, suite_snapshot, example_tmpdir):
+        bad_file = str(example_tmpdir / "hostname")
+        shutil.copy("/etc/hostname", bad_file)
+
+        self.assert_rejected(suite_snapshot, example_tmpdir, bad_file, "isn't a Windows registry hive.")
+
+    def test_truncated_hive(self, suite_snapshot, example_tmpdir):
+        bad_file = str(example_tmpdir / "SYSTEM-truncated")
+        with open(bad_file, "wb") as f:
+            f.write(self.hive_bytes()[:4096])
+
+        self.assert_rejected(
+            suite_snapshot, example_tmpdir, bad_file, "has 4096 bytes, but the Windows registry"
+        )
+
+
+class TestJson(BaseTestSync):
+    """every command prints one JSON document"""
+
+    FAKE_TIME = "@2020-12-24 20:30:00"
+
+    def json_cli(self, suite_snapshot, cmd_opts, dry_run=False, **kwrd):
+        """Runs the command with --json, snapshots it, returns the parsed document"""
+        opts = [*cmd_opts, "--json", *(["--dry-run"] if dry_run else [])]
+        for res in snapshot_cli(suite_snapshot, self.build_opts(opts), sudo=True, **kwrd):
+            document = json.loads(res["stdout"])
+            assert document["schema"] == 1
+            assert document["dry_run"] is dry_run
+            assert res["stderr"] == ""
+            self.retcode = res["retcode"]
+        return document
+
+    def test_list(self, suite_snapshot):
+        document = self.json_cli(suite_snapshot, ["-l"])
+
+        assert self.retcode == 0
+        assert document["windows_mount"] == WIN_MOUNT_POINT
+        assert set(document["list"]) == {"works", "needs_sync", "missing_win", "missing_pairing_key"}
+        assert {d["mac"] for d in document["list"]["needs_sync"]} == {MAC_NEED_SYNC_1, MAC_NEED_SYNC_2}
+
+    def test_list_win_mounts(self, suite_snapshot):
+        document = self.json_cli(suite_snapshot, ["--list-win-mounts"])
+
+        # the bind-mounted /mnt/win isn't auto-discovered, kind of test_list_win_mounts
+        assert document["win_mounts"] == []
+        assert document["windows_mount"] is None, "listing mounts doesn't use one"
+
+    @mark.parametrize("dry_run", [False, True], ids=["write", "dry_run"])
+    def test_sync(self, snapshot, dry_run):
+        document = self.json_cli(
+            self.named_snapshot(snapshot, "test_sync", dry_run), ["--sync", MAC_NEED_SYNC_1], dry_run
+        )
+
+        assert self.retcode == 0
+        assert [d["mac"] for d in document["synced"]] == [MAC_NEED_SYNC_1]
+        if dry_run:
+            self.assert_nothing_changed()
+        else:
+            self.assert_after([MAC_NEED_SYNC_2])
+
+    @mark.parametrize("dry_run", [False, True], ids=["write", "dry_run"])
+    def test_sync_all_backup(self, snapshot, tmpdir, dry_run):
+        backup_dir = str(tmpdir / f"TestJson-sync-all-{dry_run}")
+        document = self.json_cli(
+            self.named_snapshot(snapshot, "test_sync_all_backup", dry_run),
+            ["--sync-all", "--backup", backup_dir],
+            dry_run,
+            fake_time=self.FAKE_TIME,
+        )
+
+        backup_file = os.path.join(backup_dir, "SYSTEM-2020-12-24--20-30-00")
+        assert self.retcode == 0
+        assert document["backup"] == {"file": backup_file, "target": SYSTEM_REG}
+        assert {d["mac"] for d in document["synced"]} == {MAC_NEED_SYNC_1, MAC_NEED_SYNC_2}
+        if dry_run:
+            self.assert_nothing_changed()
+        else:
+            self.assert_after(["NONE"])
+            sudo_unlink(backup_file)
+
+    @mark.parametrize("dry_run", [False, True], ids=["write", "dry_run"])
+    def test_restore(self, snapshot, tmpdir, dry_run):
+        sync_dir = str(tmpdir / f"TestJson-restore-sync-{dry_run}")
+        res = cli_result(
+            self.build_opts(["--sync-all", "--backup", sync_dir]), sudo=True, fake_time=self.FAKE_TIME
+        )
+        assert res["retcode"] == 0, res["stderr"]
+        backup_file = os.path.join(sync_dir, "SYSTEM-2020-12-24--20-30-00")
+        restore_dir = str(tmpdir / f"TestJson-restore-{dry_run}")
+
+        document = self.json_cli(
+            self.named_snapshot(snapshot, "test_restore", dry_run),
+            ["--restore", backup_file, "--backup", restore_dir],
+            dry_run,
+            fake_time=self.FAKE_TIME,
+        )
+
+        assert self.retcode == 0
+        assert document["restored"] == {"file": backup_file, "target": SYSTEM_REG}
+        assert document["backup"]["target"] == SYSTEM_REG
+        if dry_run:
+            self.assert_after(["NONE"])
+        else:
+            self.assert_nothing_changed()
+            sudo_unlink(document["backup"]["file"])
+        sudo_unlink(backup_file)
+
+    def test_unknown_device(self, suite_snapshot):
+        document = self.json_cli(suite_snapshot, ["--sync", UNKNOWN_MAC_1])
+
+        assert self.retcode == 1
+        assert document["error"]["type"] == "device_not_found"
+        assert UNKNOWN_MAC_1 in document["error"]["message"]
+        assert "synced" not in document
+        self.assert_nothing_changed()
+
+    def named_snapshot(self, snapshot, test_name, dry_run):
+        """Snapshot directory TestJson/<test>_<write|dry_run>, kind of the other suites"""
+        snapshot.snapshot_dir = (
+            snapshot.snapshot_dir.parent.parent
+            / self.__class__.__name__
+            / f"{test_name}_{'dry_run' if dry_run else 'write'}"
+        )
+        return snapshot
+
+
 READONLY_WIN_MOUNT_POINT = os.path.join(os.sep, "mnt", "win-ro")
 # the same directory, read-write through the /src bind
 READONLY_WIN_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "win_readonly")
@@ -661,7 +871,10 @@ class TestReadOnlyHive:
         """reading still works"""
         res = cli_result(self.opts(["-l", "--bot"]), sudo=True)
         assert res["retcode"] == 0
-        assert set(filter_devices_macs(res["stdout"], "needs_sync")) == {MAC_NEED_SYNC_1, MAC_NEED_SYNC_2}
+        assert set(filter_devices_macs(res["stdout"], "needs_sync")) == {
+            MAC_NEED_SYNC_1,
+            MAC_NEED_SYNC_2,
+        }
 
     def test_sync(self, suite_snapshot, readonly_hive):
         """should fail without a traceback, say nothing changed and leave the hive untouched"""
@@ -672,11 +885,85 @@ class TestReadOnlyHive:
         for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True):
             retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
             assert "Traceback" not in stderr
-            assert "is read-only." in stderr
+            assert "is mounted read-only." in stderr
             assert "Nothing changed." in stderr
+            assert "sudo mount -o remount,rw /mnt/win-ro" in stderr
             assert "Fast Startup" in stderr
             assert "successfully" not in stdout
             assert retcode == 1
 
         with open(readonly_hive, "rb") as f:
             assert f.read() == before, "hive must stay unchanged"
+
+    def test_sync_all_backup(self, suite_snapshot, readonly_hive):
+        """#37: stops before the backup, so no useless backup is left behind"""
+        fake_time = "@2020-12-24 20:30:00"
+        backup_file_path = os.path.join(DEFAULT_BACKUP_PATH, "SYSTEM-2020-12-24--20-30-00")
+        assert sudo_exists(backup_file_path) is False, "precondition: no backup from other tests"
+
+        cmd_opts = self.opts(["--sync-all", "--backup"])
+        for res in snapshot_cli(suite_snapshot, cmd_opts, sudo=True, fake_time=fake_time):
+            retcode, stdout, stderr = itemgetter("retcode", "stdout", "stderr")(res)
+            assert "is mounted read-only." in stderr
+            assert "BACKUP" not in stdout
+            assert retcode == 1
+
+        assert sudo_exists(backup_file_path) is False, "no backup should be made"
+
+    def test_restore(self, readonly_hive, tmpdir):
+        """#44: a restore is refused like a sync, before its backup"""
+        backup_file = str(tmpdir / "SYSTEM-readonly-restore")
+        shutil.copy(readonly_hive, backup_file)
+        backup_dir = str(tmpdir / "readonly-restore-backup")
+
+        res = cli_result(self.opts(["--restore", backup_file, "--backup", backup_dir]), sudo=True)
+        assert "is mounted read-only." in res["stderr"]
+        assert "BACKUP" not in res["stdout"]
+        assert res["retcode"] == 1
+        assert sudo_exists(backup_dir) is False, "no backup should be made"
+        os.unlink(backup_file)
+
+    def test_sync_all_dry_run(self):
+        """#37: a dry run writes nothing, so it works on a read-only mount"""
+        res = cli_result(self.opts(["--sync-all", "--no-backup", "--dry-run"]), sudo=True)
+        assert res["retcode"] == 0
+        assert "> DRY RUN: push devices" in res["stdout"]
+
+
+class TestHibernatedWindows:
+    """#37: Windows hibernated, or shut down with Fast Startup, on a read-write mount"""
+
+    @fixture(autouse=True)
+    def hiberfil(self, registry_file_path):
+        """Fast Startup leaves hiberfil.sys starting with HIBR"""
+        path = os.path.join(WIN_MOUNT_POINT, "hiberfil.sys")
+        # the partition root belongs to root
+        subprocess.run(["sudo", "sh", "-c", f"printf HIBR > {path}"], check=True)
+        yield path
+        sudo_unlink(path)
+
+    @fixture
+    def suite_snapshot(self, snapshot):
+        """Append class name to snapshot path"""
+        default_dir = snapshot.snapshot_dir
+        snapshot.snapshot_dir = default_dir.parent / self.__class__.__name__ / default_dir.parts[-1]
+        return snapshot
+
+    def test_sync_all(self, suite_snapshot):
+        with open(SYSTEM_REG, "rb") as f:
+            before = f.read()
+
+        for res in snapshot_cli(suite_snapshot, with_win(["--sync-all", "--no-backup"]), sudo=True):
+            retcode, stderr = itemgetter("retcode", "stderr")(res)
+            assert "Windows is hibernated on /mnt/win" in stderr
+            assert "Nothing changed." in stderr
+            assert "Turn off Fast Startup" in stderr
+            assert retcode == 1
+
+        with open(SYSTEM_REG, "rb") as f:
+            assert f.read() == before, "hive must stay unchanged"
+
+    def test_list(self):
+        """reading still works"""
+        res = cli_result(with_win(["-l", "--bot"]), sudo=True)
+        assert res["retcode"] == 0

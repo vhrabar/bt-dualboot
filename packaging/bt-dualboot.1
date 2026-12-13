@@ -7,6 +7,7 @@ bt\-dualboot \- sync Bluetooth pairing keys from Linux to Windows
 .RB [ \-\-version ]
 .RB [ \-l ]
 .RB [ \-\-list\-win\-mounts ]
+.RB [ \-\-json ]
 .RB [ \-\-bot ]
 .RB [ \-\-dry\-run ]
 .RB [ \-\-win
@@ -15,6 +16,8 @@ bt\-dualboot \- sync Bluetooth pairing keys from Linux to Windows
 .IR MAC .\|.\|.\&]
 .RB [ \-\-sync\-all ]
 .RB [ \-n ]
+.RB [ \-\-restore
+.IR FILE ]
 .RB [ \-b
 .RI [ path ]]
 .SH DESCRIPTION
@@ -55,9 +58,22 @@ at all. Requires root.
 .B \-\-list\-win\-mounts
 List mounted Windows locations that were found.
 .TP
+.B \-\-json
+Print the result of any command as one JSON document on stdout, for scripts.
+On an error the document holds an
+.B error
+object and the exit status is 1. Warnings go to stderr. The schema is
+documented in the README.
+.TP
 .B \-\-bot
-Emit parsable output for scripts. Supported together with
-.BR \-\-list .
+Legacy line output for scripts, one line per device, for
+.B \-\-list
+and
+.BR \-\-sync\-all .
+Use
+.B \-\-json
+instead. Can't be combined with
+.BR \-\-json .
 .SS Sync keys
 .TP
 .B \-\-dry\-run
@@ -71,7 +87,10 @@ probe finds no Windows installation or finds more than one.
 .TP
 .BI \-\-sync " MAC" .\|.\|.\&
 Sync the devices with the given MAC addresses. Addresses are case insensitive
-and separated by spaces. Requires root.
+and separated by spaces. A device paired to several Bluetooth adapters, or a
+dual\-mode device with both a classic and an LE key, is synced for every
+adapter and key that needs it; an adapter it isn't paired with in Windows is
+left out. Requires root.
 .TP
 .B \-\-sync\-all
 Sync every paired device that is available for sync. Requires root.
@@ -85,6 +104,19 @@ the backup is written to
 .TP
 .B \-n, \-\-no\-backup
 Write to the registry without taking a backup.
+.TP
+.BI \-\-restore " FILE"
+Put the backup
+.I FILE
+back in place of the registry hive. The file must be a registry hive of the
+same size as the current one, otherwise it is refused and nothing changes. The
+current hive is backed up first, to the
+.B \-\-backup
+path or the default directory;
+.B \-\-no\-backup
+can't be used. With
+.B \-\-dry\-run
+the checks run and nothing is written. Requires root.
 .PP
 One of
 .B \-\-backup
@@ -135,6 +167,14 @@ Sync a single device, backing up the registry first:
 .RS 4
 .nf
 sudo bt\-dualboot \-\-sync C2:9E:1D:E2:3D:A5 \-\-backup
+.fi
+.RE
+.PP
+Put a backup back:
+.PP
+.RS 4
+.nf
+sudo bt\-dualboot \-\-restore /var/backup/bt\-dualboot/SYSTEM\-2026\-12\-12\-\-10\-00\-00
 .fi
 .RE
 .SH SEE ALSO

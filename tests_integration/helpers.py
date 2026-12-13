@@ -17,7 +17,7 @@ def debug_shell(request):
     """
 
     @contextmanager
-    def runner(shell="/bin/bash", cmd_opts=[], *subprocess_args, **subprocess_kwrd):
+    def runner(shell="/bin/bash", cmd_opts=(), *subprocess_args, **subprocess_kwrd):
         """Invokes shell using subprocess.run
 
         Usage:
@@ -90,7 +90,7 @@ def cli_result(cmd_opts, sudo=False, fake_time=None, launcher=None):
         cli_cmd = [sys.executable, "-m", "bt_dualboot"]
 
     if isinstance(cli_cmd, str):
-        cli_cmd = [ cli_cmd ]
+        cli_cmd = [cli_cmd]
 
     cmd = [*cli_cmd, *cmd_opts]
 
@@ -100,12 +100,15 @@ def cli_result(cmd_opts, sudo=False, fake_time=None, launcher=None):
         cmd = f"eval $({python_libfaketime}); FAKETIME='{fake_time}' {' '.join(cmd)}"
         cmd = ["sh", "-c", cmd]
 
+    width_env = {"COLUMNS": "80"}
+
     if sudo is True:
-        cmd = ["sudo", "PYTHONDONTWRITEBYTECODE=1", *cmd]
+        cmd = ["sudo", "PYTHONDONTWRITEBYTECODE=1", *[f"{k}={v}" for k, v in width_env.items()], *cmd]
 
     res = subprocess.run(
         cmd,
         capture_output=True,
+        env={**os.environ, **width_env},
     )
 
     stdout = res.stdout.decode(sys.stdout.encoding)
@@ -181,3 +184,21 @@ def sudo_unlink(filename):
     res = subprocess.run(["sudo", "rm", filename], capture_output=True)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.decode(sys.stderr.encoding))
+
+
+def sudo_exists(filename):
+    """os.path.exists as root: backups live in a directory only root may enter"""
+    return subprocess.run(["sudo", "test", "-e", filename]).returncode == 0
+
+
+def sudo_cmp(filename_a, filename_b):
+    """filecmp.cmp(shallow=False) as root"""
+    return subprocess.run(["sudo", "cmp", "-s", filename_a, filename_b]).returncode == 0
+
+
+def sudo_mode(filename):
+    """Permission bits of the file as root, kind of 0o600"""
+    res = subprocess.run(["sudo", "stat", "-c", "%a", filename], capture_output=True)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.decode(sys.stderr.encoding))
+    return int(res.stdout.decode().strip(), 8)

@@ -118,7 +118,7 @@ $ yay -S bt-dualboot-sync
 
 ### With uv
 
-On any other distribution (including Ubuntu 24.04), run it from PyPI with [uv](https://docs.astral.sh/uv/). 
+On any other distribution (including Ubuntu 24.04), run it from PyPI with [uv](https://docs.astral.sh/uv/).
 This needs Python 3.11+ (uv fetches it on demand) and the `chntpw` package installed separately (see https://pogostick.net/~pnh/ntpasswd/):
 
 ```console
@@ -131,7 +131,7 @@ For a persistent `bt-dualboot` command:
 $ uv tool install bt-dualboot-sync
 ```
 
-NOTES: **sudo** — `--sync*` and `-l` require read-only access to Bluetooth device configuration files, which are inaccessible to a regular user, 
+NOTES: **sudo** — `--sync*` and `-l` require read-only access to Bluetooth device configuration files, which are inaccessible to a regular user,
 so run those under `sudo`. Make sure `uvx` (or the `uv tool` binary) is reachable by root: install uv system-wide, o
 r use `sudo env "PATH=$PATH" uvx --from bt-dualboot-sync bt-dualboot ...`.
 
@@ -171,6 +171,23 @@ bt-dualboot: error: Neither backup option given!
         as possible after ensure Windows boots and works correctly.
 ```
 
+Backups are readable by root only. After a backup the application prints the command that restores it.
+
+### --restore
+
+`--restore` puts a backup back in place of the Windows Registry Hive file:
+
+```console
+$ sudo bt-dualboot --restore /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-00-00 --win /mnt/win
+> BACKUP /mnt/win/Windows/System32/config/SYSTEM to /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-05-00
+  To restore: sudo bt-dualboot --restore /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-05-00 --win /mnt/win
+> RESTORE /var/backup/bt-dualboot/SYSTEM-2026-12-12--10-00-00 to /mnt/win/Windows/System32/config/SYSTEM
+```
+
+- The file must be a registry hive of the same size as the current one. A sync never changes the size, so a different size means it's a backup of another hive, or Windows has changed the hive since. Such a file is refused and nothing changes.
+- The current hive is backed up first, to `--backup [path]` or the default directory, so a restore can be undone too. `--no-backup` can't be used.
+- Use `--dry-run` to run the checks without changing anything.
+
 ### --win /mnt/win/path/
 
 By default the application recognizes and uses the mounted Windows partition. If it isn't found, or more than one Windows partition exists, you have to provide the mount point with the `--win` parameter.
@@ -198,9 +215,73 @@ $ sudo mount -o remount,rw /mnt/win/path
 
 If it still mounts read-only, Windows was most likely hibernated or shut down with Fast Startup enabled. Disable Fast Startup in Windows and shut it down fully.
 
-### Machine processing
+### Machine processing: --json
 
-The `--bot` flag enables more parsable output for use in scripts.
+With `--json` every command prints one JSON document on stdout, for scripts and other programs:
+
+```console
+$ sudo bt-dualboot --sync-all --backup --json
+{
+  "schema": 1,
+  "version": "0.2.0",
+  "dry_run": false,
+  "windows_mount": "/mnt/win",
+  "backup": {
+    "file": "/var/backup/bt-dualboot/SYSTEM-2026-12-12--10-00-00",
+    "target": "/mnt/win/Windows/System32/config/SYSTEM"
+  },
+  "synced": [
+    {
+      "mac": "C2:9E:1D:E2:3D:A5",
+      "name": "Headphones",
+      "adapter_mac": "A4:6B:6C:9D:E2:FB",
+      "kind": "classic",
+      "class": "0x240404"
+    }
+  ]
+}
+```
+
+Schema version 1. These keys are always present:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `schema` | number | Version of this schema; it changes only when a key changes meaning or is removed |
+| `version` | string | Version of bt-dualboot |
+| `dry_run` | boolean | `--dry-run` was given: nothing was written |
+| `windows_mount` | string or null | The Windows partition the command used; null when it didn't use one |
+
+The other keys appear only for the actions that ran:
+
+| Key | Type | Action |
+|---|---|---|
+| `list` | object | `-l`: the lists `works`, `needs_sync`, `missing_win` and `missing_pairing_key`, each a list of devices |
+| `win_mounts` | list of strings | `--list-win-mounts`: the Windows partitions found |
+| `backup` | object | `--backup`, also before `--restore`: `file` is the backup, `target` the hive that was backed up |
+| `synced` | list of devices | `--sync`, `--sync-all`: the devices synced (with `--dry-run`, those that would be); empty when there was nothing to sync |
+| `restored` | object | `--restore`: `file` is the backup put back, `target` the hive |
+| `error` | object | The command failed: `type` and `message`, see below |
+
+A device is an object:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `mac` | string | Device MAC address |
+| `name` | string or null | Name from Linux |
+| `adapter_mac` | string | MAC address of the adapter it is paired with |
+| `kind` | string or null | `classic` (LinkKey) or `le` (LongTermKey); null for a device without a pairing key. A dual-mode device appears once per kind |
+| `class` | string or null | Bluetooth device class, kind of `0x240404` |
+
+On an error the exit status is 1, and the document holds the results up to the error and an `error` object. Its `type` is one of:
+
+- `environment`: something needed is missing, kind of no Windows partition, no access to `/var/lib/bluetooth`, a read-only or hibernated Windows partition, or no `reged`
+- `registry`: the registry couldn't be read or written
+- `device_not_found`: a device given to `--sync` doesn't exist or is already synced
+- `invalid_backup`: the file given to `--restore` isn't a backup of the hive
+
+Warnings are printed on stderr, so stdout always parses. An invalid command line still prints the usage on stderr and exits with status 2.
+
+`--bot` is the legacy line output of earlier versions, kept unchanged for `-l` and `--sync-all`: one `section MAC name` line per device. It can't be used with `--json`.
 
 
 ## Dualboot Bluetooth issue
@@ -231,9 +312,9 @@ This application implements the approach suggested in this [comment](https://uni
 
 ```console
 $ bt-dualboot -h
-usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--bot]
+usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
-                   [--sync-all] [-n] [-b [path]]
+                   [--sync-all] [-n] [--restore FILE] [-b [path]]
 
 Sync bluetooth keys from Linux to Windows (v0.1.3)
 
@@ -244,7 +325,8 @@ options:
 List resources:
   -l, --list            [root required] list bluetooth devices
   --list-win-mounts     list mounted Windows locations
-  --bot                 parsable output for robots (supported: -l)
+  --json                JSON output for scripts (every command)
+  --bot                 legacy line output (-l, --sync-all), use --json
 
 Sync keys:
   --dry-run             print actions to do without invocation
@@ -254,6 +336,8 @@ Sync keys:
 
 Backup Windows Registry:
   -n, --no-backup       process without backup
+  --restore FILE        [root required] restore a backup, backing up the
+                        current Registry first
   -b [path], --backup [path]
                         path to backup directory, default: /var/backup/bt-dualboot
 ```

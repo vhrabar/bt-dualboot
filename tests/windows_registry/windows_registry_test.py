@@ -1,8 +1,10 @@
-from pytest import fixture, raises
 import os
 
-from .shared_fixtures import *
+from pytest import fixture, raises
+
 from bt_dualboot.windows_registry import RegistryError
+
+from .shared_fixtures import *
 
 #
 # NOTE: helper `wp()` imported from .shared_fixtures
@@ -15,7 +17,7 @@ class TestExport:
 
     @fixture
     def export_sample(self, windows_registry_samples_dir):
-        with open(os.path.join(windows_registry_samples_dir, self.sample_reg_filename), "r") as f:
+        with open(os.path.join(windows_registry_samples_dir, self.sample_reg_filename)) as f:
             sample = f.read()
 
         return sample
@@ -54,9 +56,9 @@ class TestImport:
         reg_data = windows_registry.export_as_config(self.sample_reg_key)
 
         key = wp(r"ControlSet001\Control\Bluetooth\Audio\Hfp\HandsFree")
-        assert (
-            reg_data.get(key, '"ProfileVersion"') == "dword:00000107"
-        ), "existing values remain the same"
+        assert reg_data.get(key, '"ProfileVersion"') == "dword:00000107", (
+            "existing values remain the same"
+        )
 
         assert reg_data.get(key, '"Custom"') == "dword:00000120", "new key added"
 
@@ -84,16 +86,18 @@ class TestImport:
 
         assert reg_data.get(key, '"ProfileVersion"') == new_value, "existing values updated"
 
-        assert os.path.getsize(sample_reg_file_path) == os.path.getsize(
-            registry_file_path
-        ), "Hive file size remain unchanged"
+        assert os.path.getsize(sample_reg_file_path) == os.path.getsize(registry_file_path), (
+            "Hive file size remain unchanged"
+        )
 
 
 class TestRegistryError:
     """reged failures raise RegistryError instead of crashing or passing silently"""
 
     sample_reg_key = r"ControlSet001\Control\Bluetooth\Audio\Hfp"
-    for_import = {wp(r"ControlSet001\Control\Bluetooth\Audio\Hfp\HandsFree"): {'"Custom"': "dword:00000120"}}
+    for_import = {
+        wp(r"ControlSet001\Control\Bluetooth\Audio\Hfp\HandsFree"): {'"Custom"': "dword:00000120"}
+    }
 
     def test_export_missing_hive(self, tmpdir):
         registry = WindowsRegistry(str(tmpdir / "missing_SYSTEM"))

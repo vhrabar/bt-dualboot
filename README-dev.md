@@ -5,7 +5,7 @@ bt-dualboot: Development Guide
 
  * [pyenv](https://github.com/pyenv/pyenv#getting-pyenv) with locked Python version by `.python-version` (every testing/deployment tool should respect this version)
  * [docker engine](https://docs.docker.com/engine/install/)
- * [uv](https://docs.astral.sh/uv/getting-started/installation/) (installed automatically by `dev/bootstrap`)
+ * [uv](https://docs.astral.sh/uv/getting-started/installation/) (installed automatically by `dev/bootstrap`, which also installs the git hooks)
 
 
 ### Bootstrap
@@ -16,10 +16,27 @@ $ git clone git@github.com:vhrabar/bt-dualboot.git \
     && dev/bootstrap
 ```
 
+### Git hooks
+
+[prek](https://prek.j178.dev) runs the checks of CI before they reach it, configured in `.pre-commit-config.yaml`:
+
+```console
+$ uv sync --group dev && uv run prek install
+```
+
+* commit: file hygiene (whitespace, line endings, merge conflicts, large files, private keys, no commits to `main`), `ruff check --fix` and `ruff format` on the staged files, `uv.lock` up to date, and `CHANGELOG.md` in Keep a Changelog form
+* commit message: a conventional commit subject, kind of `fix(sync): match devices by (adapter, MAC, key kind) #42`
+* push: ruff on the whole repository, as CI runs it, and the unit tests
+
+```console
+$ uv run prek run --all-files                       # the commit hooks on every file
+$ uv run prek run --hook-stage manual integration   # the integration tests (Docker)
+```
+
 ### Usage
 
 ```sh
-$ dev/start-tests -w --pdb -x      # unit tests (tests/): watch on code changes, 
+$ dev/start-tests -w --pdb -x      # unit tests (tests/): watch on code changes,
                                    # drop to debugger on failure, skip tests after failure
 $ dev/start-tests --launcher-help  # checkout pytest_launcher help
 
@@ -31,7 +48,7 @@ $ dev/start-tests-integration --snapshot-update
 
 $ dev/start-tests-manual                     # spawn shell inside Docker container with prepared test set
 $ dev/start-tests-all                        # invoke unit & integration tests
-$ dev/start-tests-all --flags pre-release    # plus invoke pre-release environments like `pip install`, 
+$ dev/start-tests-all --flags pre-release    # plus invoke pre-release environments like `pip install`,
                                              # test over different Python versions and so on
 $ dev/start-windows-vm                       # boot real Windows in a VM to verify a sync
 $ dev/pre-release-all                        # overview issues prior release
@@ -89,9 +106,10 @@ At the same time advanced users should be able to operate with details.
 In order to sync bluetooth pairing keys from Linux to Windows application should:
 
 * `bt_dualboot.windows_registry`: be able read/write windows registry hive file (candidate to be decoupled into separate package)
-* `bt_dualboot.bt_windows`: represent data from windows registry as `BluetoothDevice`
-* `bt_dualboot.bt_linux`: be able read and represet bluetooth devices configuration from linux
-* `bt_dualboot.bt_sync_manager`: orchestrate data and processes
+* `bt_dualboot.key_store`: the `KeyStore` interface (`get_devices`, `write`, `backup`) every key location implements
+* `bt_dualboot.bt_windows`: represent data from windows registry as `BluetoothDevice` and serialize keys back (`WindowsKeyStore`)
+* `bt_dualboot.bt_linux`: be able read and represet bluetooth devices configuration from linux (`LinuxKeyStore`)
+* `bt_dualboot.bt_sync_manager`: orchestrate data and processes: `BtSyncManager(source, target)` pushes keys between two key stores
 * (sugar) `bt_dualboot.win_mount`: be able locate mounted windows partition
 
 By design the same core should be reused by:
@@ -350,12 +368,12 @@ NOTES:
 * invoke all tests including `--flags pre-release`
 
 
-### `dev/pre-release/lint-all`: 
+### `dev/pre-release/lint-all`:
 
 Invoke dry-run lints
 
 
-### `dev/pre-release/lint-*`: 
+### `dev/pre-release/lint-*`:
 
 Current approach is lint code:
 
@@ -383,5 +401,5 @@ $ uv publish --publish-url http://localhost:3141/user/private -u user -p userpas
 
 ```
 DEBUG=1 ./bt-dualboot         # force print verbose messages and artefacts
-sudo DEBUG=1 ./bt-dualboot    
+sudo DEBUG=1 ./bt-dualboot  
 ```

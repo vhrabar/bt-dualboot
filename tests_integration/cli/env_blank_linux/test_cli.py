@@ -1,7 +1,9 @@
-import pytest
-from bt_dualboot import APP_NAME, __version__
-from tests_integration.helpers import snapshot_cli_result, debug_shell
 from operator import itemgetter
+
+import pytest
+
+from bt_dualboot import APP_NAME, __version__
+from tests_integration.helpers import debug_shell, snapshot_cli_result
 
 
 def snapshot_cli(*args, **kwrd):
