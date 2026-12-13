@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Security
 
 - Registry backups are readable by root only: the backup is created with mode `0600` in a directory with mode `0700`. A backup is a full copy of the `SYSTEM` hive, which holds secrets, but it used to take the hive's own mode (often `0777` on NTFS mounts) or the default umask. The default directory `/var/backup/bt-dualboot`, and backups that earlier versions left in it, are made private. A directory given with `--backup` is never changed; the tool warns when other users can access it.
@@ -104,7 +106,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The "paired for multiple BT-adapters" warnings print the device MACs again; they were literal text because of a missing f-string prefix. Fixed upstream by [@J3RN](https://github.com/J3RN) in [x2es/bt-dualboot#9](https://github.com/x2es/bt-dualboot/pull/9); never released.
 - `raise ... from err` on the device-not-found path, so the underlying error is no longer reported as an unexpected exception during handling.
 
-[Unreleased]: https://github.com/vhrabar/bt-dualboot/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/vhrabar/bt-dualboot/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/vhrabar/bt-dualboot/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/vhrabar/bt-dualboot/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/vhrabar/bt-dualboot/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/vhrabar/bt-dualboot/compare/v0.1.2...v0.1.3
