@@ -313,10 +313,10 @@ This application implements the approach suggested in this [comment](https://uni
 ```console
 $ bt-dualboot -h
 usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
-                   [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
-                   [--sync-all] [-n] [--restore FILE] [-b [path]]
+                   [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]] [--sync-all] [-n]
+                   [--restore FILE] [-b [path]]
 
-Sync bluetooth keys from Linux to Windows (v0.1.3)
+Sync bluetooth keys from Linux to Windows (v0.2.0)
 
 options:
   -h, --help            show this help message and exit
@@ -336,8 +336,8 @@ Sync keys:
 
 Backup Windows Registry:
   -n, --no-backup       process without backup
-  --restore FILE        [root required] restore a backup, backing up the
-                        current Registry first
+  --restore FILE        [root required] restore a backup, backing up the current
+                        Registry first
   -b [path], --backup [path]
                         path to backup directory, default: /var/backup/bt-dualboot
 ```

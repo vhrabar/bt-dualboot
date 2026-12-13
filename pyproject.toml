@@ -1,6 +1,6 @@
 [project]
 name = "bt-dualboot-sync"
-version = "0.1.5"
+version = "0.2.0"
 description = "Sync Bluetooth for dualboot Linux and Windows"
 readme = "bt_dualboot/README.md"
 license = "MIT"

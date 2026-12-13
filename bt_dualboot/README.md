@@ -8,8 +8,10 @@ the Windows registry, so you don't have to reboot back and forth.
 * doesn't require rebooting multiple times
 * discovers the mounted Windows partition automatically
 * safe, size-preserving Windows Registry update via `chntpw/reged`
-* backs up the Windows Registry before writing
+* backs up the Windows Registry before writing, and `--restore` puts a backup back
+* refuses to write to a read-only or hibernated (Fast Startup) Windows partition
 * `--dry-run` to preview any command
+* `--json` output for scripts
 
 ## Requirements
 
