@@ -18,7 +18,7 @@ def pyproject_toml_version():
                 return res.groups()[0]
 
     raise RuntimeError("no version= found in pyproject.toml")
-    
+
 
 def rewrite_version():
     src_filepath = os.path.join("bt_dualboot", "__meta__.py")
@@ -26,7 +26,7 @@ def rewrite_version():
     with TemporaryDirectory() as temp_dir_name:
         backup_filepath = os.path.join(temp_dir_name, "orig")
         shutil.copy(src_filepath, backup_filepath)
-        
+
         with open(backup_filepath) as f_read:
             with open(src_filepath, "w") as f_write:
                 for line in f_read:

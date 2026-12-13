@@ -1,0 +1,20 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=1
+STDOUT:
+=======
+
+-------------------------------------------------------------
+STDERR:
+=======
+ERROR: The Windows partition /mnt/win-ro is mounted read-only.
+Nothing changed.
+
+Remount it read-write:
+  sudo mount -o remount,rw /mnt/win-ro
+
+If Linux mounted it read-only because Windows Fast Startup or hibernation is on,
+don't force it read-write instead:
+Turn off Fast Startup in Windows (Control Panel > Power Options >
+Choose what the power buttons do), then shut Windows down fully (not restart).
+
+-------------------------------------------------------------

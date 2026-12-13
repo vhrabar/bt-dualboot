@@ -1,6 +1,6 @@
 [project]
 name = "bt-dualboot-sync"
-version = "0.1.5"
+version = "0.2.0"
 description = "Sync Bluetooth for dualboot Linux and Windows"
 readme = "bt_dualboot/README.md"
 license = "MIT"
@@ -21,6 +21,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Home Automation",
     "Topic :: Multimedia",
     "Topic :: System",
@@ -56,6 +57,7 @@ dev = [
     "pytest-snapshot>=0.9",
     "libfaketime",
     "ruff>=0.16",
+    "prek>=0.5",
 ]
 
 [tool.pytest.ini_options]
@@ -105,8 +107,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"]
-"tests/*"     = ["E402"]
+"__init__.py"           = ["F401"]
+# pytest fixtures are imported (often with `import *`) and then used as argument names
+"tests/**"              = ["E402", "F401", "F403", "F405", "F811"]
+"tests_integration/**"  = ["E402", "F401", "F403", "F405", "F811"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["bt_dualboot"]

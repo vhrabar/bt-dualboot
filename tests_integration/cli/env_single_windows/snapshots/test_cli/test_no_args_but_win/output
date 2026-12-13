@@ -6,9 +6,9 @@ STDOUT:
 -------------------------------------------------------------
 STDERR:
 =======
-usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--bot]
+usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
-                   [--sync-all] [-n] [-b [path]]
+                   [--sync-all] [-n] [--restore FILE] [-b [path]]
 bt-dualboot: error: missing required argument
 
 -------------------------------------------------------------

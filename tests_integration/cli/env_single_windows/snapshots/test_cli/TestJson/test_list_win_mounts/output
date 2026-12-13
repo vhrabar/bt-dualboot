@@ -1,0 +1,17 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=0
+STDOUT:
+=======
+{
+  "schema": 1,
+  "version": "{VERSION}",
+  "dry_run": false,
+  "windows_mount": null,
+  "win_mounts": []
+}
+
+-------------------------------------------------------------
+STDERR:
+=======
+
+-------------------------------------------------------------

@@ -1,11 +1,4 @@
-import struct
-
-from bt_dualboot.bt_windows.convert import (
-    hex_string_to_reg_hex_b,
-    hex_string_to_reg_value,
-    mac_to_reg_key,
-)
-from bt_dualboot.windows_registry import RegistryError
+import copy
 
 
 class BluetoothDevice:
@@ -55,46 +48,57 @@ class BluetoothDevice:
             source = self.source[0]
         return f"{self.__class__} {source} [{self.mac}] {self.name}"
 
-    def _get_reg_adapter_section_key(self):
-        if self.pairing_key:
-            return (
-                r"ControlSet001\Services\BTHPORT\Parameters\Keys"
-                + "\\"
-                + mac_to_reg_key(self.adapter_mac)
-            )
-        if self.ltk:
-            return (
-                r"ControlSet001\Services\BTHPORT\Parameters\Keys"
-                + "\\"
-                + mac_to_reg_key(self.adapter_mac)
-                + "\\"
-                + mac_to_reg_key(self.mac)
-            )
-        raise RegistryError(f"Missing pairing key or long term key for {self.adapter_mac}/{self.mac}")
+    KIND_CLASSIC = "classic"
+    KIND_LE = "le"
 
-    def rand_to_erand(self):
-        # hex(b) type -> 64 bit -> 8 byte in little endian
-        hex_string = struct.pack("<Q", self.rand).hex().upper()
-        return hex_string_to_reg_hex_b(hex_string)
+    @property
+    def kind(self):
+        """Which key the device has: a sync unit is (adapter_mac, mac, kind)
 
-    def ediv_to_dword(self):
-        # .reg dword: text represents the numeric hexadecimal value, not the
-        # little-endian byte sequence used to store REG_DWORD in the hive.
-        dword_val = struct.pack(">I", self.ediv).hex()
-        return f"dword:{dword_val}"
+        Returns:
+            str|None: KIND_CLASSIC for a LinkKey, KIND_LE for a LongTermKey, None without keys
+                NOTE: a dual-mode device read from Linux is split into one device per kind,
+                @see `split_by_kind`
+        """
+        if self.pairing_key is not None:
+            return self.KIND_CLASSIC
+        if self.ltk is not None:
+            return self.KIND_LE
+        return None
 
-    def for_win_import(self):
-        if self.pairing_key:
-            device_key = f'"{mac_to_reg_key(self.mac)}"'
-            pairing_key = hex_string_to_reg_value(self.pairing_key)
-            return self._get_reg_adapter_section_key(), {device_key: pairing_key}
-        elif self.ltk:
-            return self._get_reg_adapter_section_key(), {
-                '"LTK"': hex_string_to_reg_value(self.ltk),
-                '"ERand"': self.rand_to_erand(),
-                '"EDIV"': self.ediv_to_dword(),
-            }
-        raise RegistryError(f"Device {self.mac} has neither pairing key, nor long term key")
+    def unit_key(self):
+        """
+        Returns:
+            tuple: (adapter_mac, mac, kind), kind of ('A4:6B:6C:9D:E2:FB', 'E1:5A:7C:3B:9D:01', 'le')
+        """
+        return (self.adapter_mac, self.mac, self.kind)
+
+    def split_by_kind(self):
+        """Splits a dual-mode device (LinkKey and LongTermKey) into one device per key
+
+        Windows stores the two keys apart, as a classic value and an LE subkey: each is synced
+        on its own.
+
+        Returns:
+            list<BluetoothDevice>: [self] unless the device has both keys
+        """
+        if self.pairing_key is None or self.ltk is None:
+            return [self]
+
+        classic = copy.copy(self)
+        classic.ltk = classic.rand = classic.ediv = None
+        le = copy.copy(self)
+        le.pairing_key = None
+        return [classic, le]
+
+    def copy_keys_from(self, other):
+        """Takes over the pairing key and the long term key of given device"""
+        # fmt: off
+        self.pairing_key    = other.pairing_key
+        self.ltk            = other.ltk
+        self.rand           = other.rand
+        self.ediv           = other.ediv
+        # fmt: on
 
     def synced(self, other):
         if self.pairing_key:

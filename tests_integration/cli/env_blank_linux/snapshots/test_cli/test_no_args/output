@@ -2,9 +2,9 @@ CONTEXT: [env_blank_linux] chntpw not installed, windows not mounted
 RETCODE=1
 STDOUT:
 =======
-usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--bot]
+usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
-                   [--sync-all] [-n] [-b [path]]
+                   [--sync-all] [-n] [--restore FILE] [-b [path]]
 
 Sync bluetooth keys from Linux to Windows (v{VERSION})
 
@@ -15,7 +15,8 @@ options:
 List resources:
   -l, --list            [root required] list bluetooth devices
   --list-win-mounts     list mounted Windows locations
-  --bot                 parsable output for robots (supported: -l)
+  --json                JSON output for scripts (every command)
+  --bot                 legacy line output (-l, --sync-all), use --json
 
 Sync keys:
   --dry-run             print actions to do without invocation
@@ -25,6 +26,8 @@ Sync keys:
 
 Backup Windows Registry:
   -n, --no-backup       process without backup
+  --restore FILE        [root required] restore a backup, backing up the
+                        current Registry first
   -b [path], --backup [path]
                         path to backup directory, default: /var/backup/bt-
                         dualboot

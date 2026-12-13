@@ -1,1 +1,1 @@
-from .helpers import debug_shell  # noqa: F401
+from .helpers import debug_shell

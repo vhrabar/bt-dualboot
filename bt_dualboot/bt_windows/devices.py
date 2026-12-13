@@ -10,7 +10,20 @@ from .convert import (
     mac_from_reg_key,
 )
 
-REG_KEY__BLUETOOTH_PAIRING_KEYS = r"ControlSet001\Services\BTHPORT\Parameters\Keys"
+# relative to the active ControlSet, @see `bt_keys_path`
+REG_KEY__BLUETOOTH_PAIRING_KEYS = r"Services\BTHPORT\Parameters\Keys"
+
+
+def bt_keys_path(windows_registry):
+    """Registry key of the Bluetooth pairing keys in the ControlSet Windows boots from
+
+    Args:
+        windows_registry (WindowsRegistry)
+
+    Returns:
+        str: kind of 'ControlSet002\\Services\\BTHPORT\\Parameters\\Keys'
+    """
+    return windows_registry.current_control_set() + "\\" + REG_KEY__BLUETOOTH_PAIRING_KEYS
 
 
 def get_device_nodes(from_sections):
@@ -34,7 +47,7 @@ def get_device_nodes(from_sections):
 def extract_adapter_mac(from_section_key):
     """Extracts adapter MAC from section key
     Args:
-        from_section_key (str): kind of 'ControlSet001\\Services\\BTHPORT\\Parameters\\Keys\\d46d6d97629b'
+        from_section_key (str): kind of 'ControlSetNNN\\Services\\BTHPORT\\Parameters\\Keys\\d46d6d97629b'
 
     Returns:
         str: adapter MAC kind of 'D4:6D:6D:97:62:9B'
@@ -57,7 +70,7 @@ def get_devices(windows_registry):
             NOTE: If bluetooth < 5.1: filled only `mac`, `adapter_mac` and `pairing_key`
                 Else: filled only `mac`, `adapter_mac`, `ltk`, `rand`, `ediv`
     """
-    reg_data = windows_registry.export_as_config(REG_KEY__BLUETOOTH_PAIRING_KEYS)
+    reg_data = windows_registry.export_as_config(bt_keys_path(windows_registry))
     bluetooth_devices = []
 
     for section_key in reg_data:

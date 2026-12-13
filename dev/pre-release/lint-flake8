@@ -11,4 +11,3 @@ set -x
 flake8 $COMMON_ARGS --exclude "$EXCLUDE_TESTS" --ignore "$IGNORE_CODE" .
 flake8 $COMMON_ARGS --ignore "$IGNORE_TESTS" tests*
 { set +x; } 2>/dev/null
-

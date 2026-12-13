@@ -1,0 +1,13 @@
+CONTEXT: [env_single_windows] valid environment with single windows mounted
+RETCODE=0
+STDOUT:
+=======
+> BACKUP /mnt/win/Windows/System32/config/SYSTEM to /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestRestore/test_restore/restore/SYSTEM-2020-12-24--20-30-00
+  To restore: sudo bt-dualboot --restore /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestRestore/test_restore/restore/SYSTEM-2020-12-24--20-30-00 --win /mnt/win
+> RESTORE /tmp/pytest-of-{USER}/pytest-{N}/cli_app__env_single_windows0/TestRestore/test_restore/sync/SYSTEM-2020-12-24--20-30-00 to /mnt/win/Windows/System32/config/SYSTEM
+
+-------------------------------------------------------------
+STDERR:
+=======
+
+-------------------------------------------------------------

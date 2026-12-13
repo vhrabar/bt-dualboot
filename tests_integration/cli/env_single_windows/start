@@ -5,4 +5,3 @@ PROJECT_DIR=$(pwd)
 
 # Start this env_ integration tests
 pytest_launcher --require-virtual-env "$@"
-

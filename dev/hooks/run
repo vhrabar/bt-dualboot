@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Runs a hook command from the repository root, also from IDEs and GUI git clients,
+# whose PATH often lacks ~/.local/bin (uv, prek) and ~/.cargo/bin.
+
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
+cd "$(git rev-parse --show-toplevel)"
+exec "$@"

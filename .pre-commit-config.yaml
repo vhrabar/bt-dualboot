@@ -1,0 +1,81 @@
+minimum_prek_version: "0.5.0"
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+exclude: (^|/)(snapshots|data_samples)/|^uv\.lock$
+
+repos:
+  - repo: builtin
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: dev/hooks/run uv run --no-sync ruff check --fix --exit-non-zero-on-fix --force-exclude
+        language: system
+        files: \.pyi?$
+
+      - id: ruff-format
+        name: ruff format
+        entry: dev/hooks/run uv run --no-sync ruff format --force-exclude
+        language: system
+        files: \.pyi?$
+
+      - id: uv-lock
+        name: uv.lock matches pyproject.toml
+        entry: dev/hooks/run uv lock --check --offline
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+
+      - id: changelog
+        name: CHANGELOG.md is Keep a Changelog
+        entry: dev/hooks/run uvx --from python-kacl==0.7.3 kacl-cli verify
+        language: system
+        files: ^CHANGELOG\.md$
+        pass_filenames: false
+
+      - id: commit-message
+        name: conventional commit subject
+        entry: dev/hooks/commit_msg.py
+        language: system
+        stages: [commit-msg]
+
+      - id: ci-lint
+        name: ruff as CI runs it
+        entry: dev/hooks/run sh -c 'uv run --no-sync ruff check . && uv run --no-sync ruff format --check .'
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: pytest
+        name: pytest tests/
+        entry: dev/hooks/run uv run --no-sync pytest tests/ -q -x -p no:cacheprovider
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: integration
+        name: integration tests (Docker)
+        entry: dev/hooks/run dev/start-tests-integration
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [manual]
