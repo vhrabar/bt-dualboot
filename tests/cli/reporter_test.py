@@ -13,7 +13,9 @@ ADAPTER = "A0:00:00:00:00:01"
 
 
 def device(mac, name="Mouse", pairing_key="11" * 16, ltk=None):
-    return BluetoothDevice(mac=mac, name=name, adapter_mac=ADAPTER, pairing_key=pairing_key, ltk=ltk, source="Linux")
+    return BluetoothDevice(
+        mac=mac, name=name, adapter_mac=ADAPTER, pairing_key=pairing_key, ltk=ltk, source="Linux"
+    )
 
 
 def test_dry_run_push_lists_a_mac_once(capsys):
@@ -34,7 +36,12 @@ def test_push_prints_nothing_when_performed(capsys):
 
 
 def test_bot_keeps_misspelled_section_id(capsys):
-    groups = {"works": [], "needs_sync": [], "missing_win": [], "missing_pairing_key": [device("D0:00:00:00:00:05")]}
+    groups = {
+        "works": [],
+        "needs_sync": [],
+        "missing_win": [],
+        "missing_pairing_key": [device("D0:00:00:00:00:05")],
+    }
 
     TextReporter(bot=True).devices_list(groups, qualify_macs=set())
 
@@ -62,7 +69,12 @@ class TestJsonReporter:
     def test_minimal_document(self, capsys):
         JsonReporter(dry_run=False).finish()
 
-        assert json_output(capsys) == {"schema": 1, "version": __version__, "dry_run": False, "windows_mount": None}
+        assert json_output(capsys) == {
+            "schema": 1,
+            "version": __version__,
+            "dry_run": False,
+            "windows_mount": None,
+        }
 
     def test_keys_only_for_actions_that_ran(self, capsys):
         reporter = JsonReporter(dry_run=True)
@@ -78,7 +90,13 @@ class TestJsonReporter:
         assert document["windows_mount"] == "/mnt/win"
         assert document["backup"] == {"file": "/b/SYSTEM-1", "target": "/w/SYSTEM"}
         assert document["synced"] == [
-            {"mac": "D0:00:00:00:00:03", "name": "Mouse", "adapter_mac": ADAPTER, "kind": "classic", "class": None}
+            {
+                "mac": "D0:00:00:00:00:03",
+                "name": "Mouse",
+                "adapter_mac": ADAPTER,
+                "kind": "classic",
+                "class": None,
+            }
         ]
         assert "list" not in document
         assert "restored" not in document
@@ -90,10 +108,15 @@ class TestJsonReporter:
         reporter.pushed([device(mac), device(mac, pairing_key=None, ltk="22" * 16)], dry_run=False)
         reporter.finish()
 
-        assert [(d["mac"], d["kind"]) for d in json_output(capsys)["synced"]] == [(mac, "classic"), (mac, "le")]
+        assert [(d["mac"], d["kind"]) for d in json_output(capsys)["synced"]] == [
+            (mac, "classic"),
+            (mac, "le"),
+        ]
 
     def test_list_uses_correct_section_ids(self, capsys):
-        mouse = BluetoothDevice(mac="D0:00:00:00:00:05", name="Mouse", adapter_mac=ADAPTER, device_class="0x002580")
+        mouse = BluetoothDevice(
+            mac="D0:00:00:00:00:05", name="Mouse", adapter_mac=ADAPTER, device_class="0x002580"
+        )
         groups = {"works": [], "needs_sync": [], "missing_win": [], "missing_pairing_key": [mouse]}
 
         reporter = JsonReporter(dry_run=False)
@@ -105,7 +128,13 @@ class TestJsonReporter:
             "needs_sync": [],
             "missing_win": [],
             "missing_pairing_key": [
-                {"mac": "D0:00:00:00:00:05", "name": "Mouse", "adapter_mac": ADAPTER, "kind": None, "class": "0x002580"}
+                {
+                    "mac": "D0:00:00:00:00:05",
+                    "name": "Mouse",
+                    "adapter_mac": ADAPTER,
+                    "kind": None,
+                    "class": "0x002580",
+                }
             ],
         }
 

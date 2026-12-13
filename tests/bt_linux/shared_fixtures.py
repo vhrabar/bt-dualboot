@@ -1,5 +1,6 @@
-from pytest import fixture
 import os
+
+from pytest import fixture
 
 from bt_dualboot.bt_linux.key_store import LinuxKeyStore
 

@@ -17,7 +17,7 @@ def debug_shell(request):
     """
 
     @contextmanager
-    def runner(shell="/bin/bash", cmd_opts=[], *subprocess_args, **subprocess_kwrd):
+    def runner(shell="/bin/bash", cmd_opts=(), *subprocess_args, **subprocess_kwrd):
         """Invokes shell using subprocess.run
 
         Usage:
@@ -90,7 +90,7 @@ def cli_result(cmd_opts, sudo=False, fake_time=None, launcher=None):
         cli_cmd = [sys.executable, "-m", "bt_dualboot"]
 
     if isinstance(cli_cmd, str):
-        cli_cmd = [ cli_cmd ]
+        cli_cmd = [cli_cmd]
 
     cmd = [*cli_cmd, *cmd_opts]
 

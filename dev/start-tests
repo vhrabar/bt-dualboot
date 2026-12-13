@@ -4,4 +4,3 @@
 
 # Start Unit/Acceptance tests
 pytest_launcher --tests-dir tests/ "$@"
-

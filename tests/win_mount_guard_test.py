@@ -96,7 +96,9 @@ class Test__require_writable_windows:
             tools.require_writable_windows(str(win))
 
         message = exc_info.value.code
-        assert message.startswith(f"ERROR: The Windows partition {win} is mounted read-only.\nNothing changed.")
+        assert message.startswith(
+            f"ERROR: The Windows partition {win} is mounted read-only.\nNothing changed."
+        )
         assert f"sudo mount -o remount,rw '{win}'" in message
         assert "Fast Startup" in message
 

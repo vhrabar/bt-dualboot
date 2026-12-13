@@ -1,4 +1,9 @@
 #!/usr/bin/env sh
 
 which uv || curl -LsSf https://astral.sh/uv/install.sh | sh
-uv sync "$@"
+uv sync "$@" || exit
+
+# git hooks, only in a clone: Docker images run this script without one
+if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+  uv run --no-sync prek install
+fi

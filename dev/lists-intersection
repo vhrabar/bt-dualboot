@@ -20,14 +20,13 @@ def parse_argv():
     parser = arg_parser()
     if len(sys.argv) == 1:
         parser.print_help()
-        
+
     return parser.parse_args()
 
 
 def main():
     opts = parse_argv()
     print(' '.join(list(set(opts.a) & set(opts.b))))
-    
+
 if __name__ == '__main__':
     main()
-

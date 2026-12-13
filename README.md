@@ -118,7 +118,7 @@ $ yay -S bt-dualboot-sync
 
 ### With uv
 
-On any other distribution (including Ubuntu 24.04), run it from PyPI with [uv](https://docs.astral.sh/uv/). 
+On any other distribution (including Ubuntu 24.04), run it from PyPI with [uv](https://docs.astral.sh/uv/).
 This needs Python 3.11+ (uv fetches it on demand) and the `chntpw` package installed separately (see https://pogostick.net/~pnh/ntpasswd/):
 
 ```console
@@ -131,7 +131,7 @@ For a persistent `bt-dualboot` command:
 $ uv tool install bt-dualboot-sync
 ```
 
-NOTES: **sudo** — `--sync*` and `-l` require read-only access to Bluetooth device configuration files, which are inaccessible to a regular user, 
+NOTES: **sudo** — `--sync*` and `-l` require read-only access to Bluetooth device configuration files, which are inaccessible to a regular user,
 so run those under `sudo`. Make sure `uvx` (or the `uv tool` binary) is reachable by root: install uv system-wide, o
 r use `sudo env "PATH=$PATH" uvx --from bt-dualboot-sync bt-dualboot ...`.
 

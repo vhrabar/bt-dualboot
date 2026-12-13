@@ -8,4 +8,3 @@ apt update && apt install -y sudo \
   && echo "$ARG_USER ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/$ARG_USER \
   && chmod 0440 /etc/sudoers.d/$ARG_USER \
   && echo "export PATH=\"/home/$ARG_USER/.local/bin:$(echo '$PATH')\"" >> /home/$ARG_USER/.bashrc
-

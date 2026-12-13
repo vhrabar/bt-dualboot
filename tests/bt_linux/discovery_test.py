@@ -39,7 +39,10 @@ def test_read_devices_skips_unparsable(bt_linux_sample_02_malformed):
 
     assert [device.mac for device in devices] == [VALID]
     assert skipped == [
-        (info_path(sample, NO_SECTION_HEADER), "MissingSectionHeaderError: File contains no section headers."),
+        (
+            info_path(sample, NO_SECTION_HEADER),
+            "MissingSectionHeaderError: File contains no section headers.",
+        ),
         (info_path(sample, BAD_EDIV), "ValueError: invalid literal for int() with base 10: 'abc'"),
     ]
 
@@ -81,7 +84,9 @@ def test_key_store_warns_once_per_entry(bt_linux_sample_02_malformed, capsys):
 
 def test_valid_devices_still_list_and_sync(bt_linux_sample_02_malformed, capsys):
     """acceptance: one warning per bad entry, and the other devices still list and sync"""
-    windows_device = BluetoothDevice(mac=VALID, adapter_mac=ADAPTER, pairing_key="00" * 16, source="Windows")
+    windows_device = BluetoothDevice(
+        mac=VALID, adapter_mac=ADAPTER, pairing_key="00" * 16, source="Windows"
+    )
     target = FakeKeyStore("Windows", [windows_device])
     manager = BtSyncManager(source=LinuxKeyStore(bt_dir=bt_linux_sample_02_malformed), target=target)
 

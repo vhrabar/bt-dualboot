@@ -16,7 +16,7 @@ die() {
 }
 
 args_counter=$#
-while [ $args_counter -ne 0 ]; do  
+while [ $args_counter -ne 0 ]; do
   arg=$1
   shift
   args_counter=$((args_counter-1))
@@ -27,7 +27,7 @@ while [ $args_counter -ne 0 ]; do
         next_arg=$1
         shift
         args_counter=$((args_counter-1))
-        
+
         case $next_arg in
           -*)
             set -- "$next_arg" "$@"

@@ -19,7 +19,11 @@ def test_blank_hive_uses_controlset001(windows_registry):
 
 @mark.parametrize(
     "dword, expected",
-    [("dword:00000002", "ControlSet002"), ("dword:00000003", "ControlSet003"), ("dword:0000000a", "ControlSet010")],
+    [
+        ("dword:00000002", "ControlSet002"),
+        ("dword:00000003", "ControlSet003"),
+        ("dword:0000000a", "ControlSet010"),
+    ],
 )
 def test_reads_select_current(windows_registry, dword, expected):
     set_current(windows_registry, dword)
@@ -30,7 +34,9 @@ def test_invalid_current_falls_back_with_warning(windows_registry, capsys):
     set_current(windows_registry, "dword:00000000")
 
     assert windows_registry.current_control_set() == FALLBACK_CONTROL_SET
-    assert "Couldn't read the active ControlSet (Select\\Current=dword:00000000)" in capsys.readouterr().err
+    assert (
+        "Couldn't read the active ControlSet (Select\\Current=dword:00000000)" in capsys.readouterr().err
+    )
 
 
 def test_missing_select_falls_back_with_warning(windows_registry, monkeypatch, capsys):

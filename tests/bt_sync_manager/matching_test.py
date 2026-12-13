@@ -125,7 +125,9 @@ class TestListing:
     def test_duplicate_unit_warns_and_keeps_first(self, capsys):
         first = windows_device(ADAPTER_A, DUAL_MODE, pairing_key="01" * 16)
         second = windows_device(ADAPTER_A, DUAL_MODE, pairing_key="02" * 16)
-        manager = BtSyncManager(source=FakeKeyStore("Linux"), target=FakeKeyStore("Windows", [first, second]))
+        manager = BtSyncManager(
+            source=FakeKeyStore("Linux"), target=FakeKeyStore("Windows", [first, second])
+        )
 
         index = manager._index_devices()
 
@@ -164,7 +166,11 @@ class TestPush:
         assert classic.unit_key() == (ADAPTER_A, DUAL_MODE, "classic")
         assert classic.pairing_key == "66" * 16
         assert le.unit_key() == (ADAPTER_A, DUAL_MODE, "le")
-        assert (le.ltk, le.ediv, le.rand) == (DUAL_MODE_LE["ltk"], DUAL_MODE_LE["ediv"], DUAL_MODE_LE["rand"])
+        assert (le.ltk, le.ediv, le.rand) == (
+            DUAL_MODE_LE["ltk"],
+            DUAL_MODE_LE["ediv"],
+            DUAL_MODE_LE["rand"],
+        )
 
     def test_unit_pushes_only_that_unit(self, manager, windows_store):
         le_unit = manager.devices_needs_sync()[2]
@@ -191,15 +197,25 @@ def test_dual_mode_push_writes_both_keys_into_hive(tmp_path, windows_registry):
     """both keys land in the registry, through reged: the classic value and the LE subkey"""
     bt_dir = tmp_path / "bluetooth"
     write_info(bt_dir, ADAPTER_A, DUAL_MODE, "Dual mode", link_key="66" * 16, le=DUAL_MODE_LE)
-    import_scheme(windows_registry, {ADAPTER_A: {DUAL_MODE: "88" * 16}}, {ADAPTER_A: {DUAL_MODE: DUAL_MODE_LE_WINDOWS}})
-    manager = BtSyncManager(source=LinuxKeyStore(bt_dir=str(bt_dir)), target=WindowsKeyStore(windows_registry))
+    import_scheme(
+        windows_registry,
+        {ADAPTER_A: {DUAL_MODE: "88" * 16}},
+        {ADAPTER_A: {DUAL_MODE: DUAL_MODE_LE_WINDOWS}},
+    )
+    manager = BtSyncManager(
+        source=LinuxKeyStore(bt_dir=str(bt_dir)), target=WindowsKeyStore(windows_registry)
+    )
 
     manager.push(DUAL_MODE)
 
     hive_devices = {device.kind: device for device in WindowsKeyStore(windows_registry).get_devices()}
     assert hive_devices["classic"].pairing_key == "66" * 16
     le = hive_devices["le"]
-    assert (le.ltk, le.ediv, le.rand) == (DUAL_MODE_LE["ltk"], DUAL_MODE_LE["ediv"], DUAL_MODE_LE["rand"])
+    assert (le.ltk, le.ediv, le.rand) == (
+        DUAL_MODE_LE["ltk"],
+        DUAL_MODE_LE["ediv"],
+        DUAL_MODE_LE["rand"],
+    )
 
 
 class TestCliListing:
@@ -219,7 +235,9 @@ class TestCliListing:
 
         assert f" [{DUAL_MODE}] Dual mode (classic, adapter {ADAPTER_A})\n" in stdout
         assert f" [{DUAL_MODE}] Dual mode (LE, adapter {ADAPTER_A})\n" in stdout
-        assert f" [{TWO_LINUX_ADAPTERS_NO_WINDOWS}] Two adapters (classic, adapter {ADAPTER_B})\n" in stdout
+        assert (
+            f" [{TWO_LINUX_ADAPTERS_NO_WINDOWS}] Two adapters (classic, adapter {ADAPTER_B})\n" in stdout
+        )
         # listed once: no details
         assert f" [{TWO_WINDOWS_ADAPTERS}] Two Windows adapters\n" in stdout
 

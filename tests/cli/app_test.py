@@ -169,7 +169,9 @@ def test_registry_error_is_reported_without_traceback(monkeypatch, capsys):
 
     message = exc_info.value.code
     assert isinstance(message, str), "SystemExit with a message exits with status 1"
-    assert message.startswith("ERROR: The Windows registry /test/windows/SYSTEM is read-only.\nNothing changed.")
+    assert message.startswith(
+        "ERROR: The Windows registry /test/windows/SYSTEM is read-only.\nNothing changed."
+    )
     assert "Fast Startup" in message
     assert "DEBUG=1" in message
     assert "successfully" not in capsys.readouterr().out
@@ -205,7 +207,7 @@ def run_sync_with_backup(monkeypatch, backup_opts, dry_run=False):
 
 
 def test_backup_prints_quoted_restore_command(monkeypatch, capsys):
-    """ a copy-pasteable restore command, also for paths with spaces"""
+    """a copy-pasteable restore command, also for paths with spaces"""
     target = run_sync_with_backup(monkeypatch, ["--backup", "/my backups"])
 
     stdout = capsys.readouterr().out
@@ -243,7 +245,7 @@ def read_only_windows(monkeypatch):
 
 @pytest.mark.parametrize("sync_opts", [["--sync", "AA:BB:CC:DD:EE:FF"], ["--sync-all"]])
 def test_read_only_windows_stops_before_backup(sync_opts, read_only_windows, monkeypatch):
-    """ nothing is backed up or written when the partition can't be written"""
+    """nothing is backed up or written when the partition can't be written"""
     target = FakeKeyStore("Windows")
     manager = BtSyncManager(source=FakeKeyStore("Linux"), target=target)
     monkeypatch.setattr(app.Application, "_sync_manager", lambda self: manager)
@@ -320,8 +322,10 @@ def test_restore_does_not_need_bluez_dir(monkeypatch):
 
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_invalid_backup_stops_before_backup(dry_run, monkeypatch, capsys):
-    """ a bad file is rejected before anything is written, without the read-only hints"""
-    target = FakeKeyStore("Windows", backup_error=InvalidBackupError("/etc/hostname isn't a Windows registry hive."))
+    """a bad file is rejected before anything is written, without the read-only hints"""
+    target = FakeKeyStore(
+        "Windows", backup_error=InvalidBackupError("/etc/hostname isn't a Windows registry hive.")
+    )
     opts = ["/etc/hostname", *(["--dry-run"] if dry_run else [])]
 
     with pytest.raises(SystemExit) as exc_info:
@@ -417,14 +421,19 @@ def sync_fixture(mac="AA:BB:CC:DD:EE:FF"):
     windows_device = BluetoothDevice(
         mac=mac, adapter_mac="11:22:33:44:55:66", pairing_key="22" * 16, source="Windows"
     )
-    return BtSyncManager(source=FakeKeyStore("Linux", [linux_device]), target=FakeKeyStore("Windows", [windows_device]))
+    return BtSyncManager(
+        source=FakeKeyStore("Linux", [linux_device]), target=FakeKeyStore("Windows", [windows_device])
+    )
 
 
 def test_json_sync_with_backup(monkeypatch, capsys):
     manager = sync_fixture()
 
     document, code, stderr = run_json(
-        monkeypatch, capsys, ["--win", "/test/windows", "--sync", "AA:BB:CC:DD:EE:FF", "--backup", "/b"], manager
+        monkeypatch,
+        capsys,
+        ["--win", "/test/windows", "--sync", "AA:BB:CC:DD:EE:FF", "--backup", "/b"],
+        manager,
     )
 
     assert code is None
@@ -438,7 +447,10 @@ def test_json_sync_with_backup(monkeypatch, capsys):
 
 def test_json_unknown_device_is_an_error(monkeypatch, capsys):
     document, code, stderr = run_json(
-        monkeypatch, capsys, ["--win", "/test/windows", "--sync", "00:00:00:00:00:01", "--no-backup"], sync_fixture()
+        monkeypatch,
+        capsys,
+        ["--win", "/test/windows", "--sync", "00:00:00:00:00:01", "--no-backup"],
+        sync_fixture(),
     )
 
     assert code == 1
@@ -452,7 +464,9 @@ def test_json_unknown_device_is_an_error(monkeypatch, capsys):
 
 def test_json_registry_error(monkeypatch, capsys):
     manager = sync_fixture()
-    manager.target.write_error = RegistryError("Couldn't write the Windows registry /w/SYSTEM (reged exit code 1).")
+    manager.target.write_error = RegistryError(
+        "Couldn't write the Windows registry /w/SYSTEM (reged exit code 1)."
+    )
 
     document, code, _ = run_json(
         monkeypatch, capsys, ["--win", "/test/windows", "--sync-all", "--no-backup"], manager
@@ -460,7 +474,10 @@ def test_json_registry_error(monkeypatch, capsys):
 
     assert code == 1
     assert document["error"]["type"] == "registry"
-    assert document["error"]["message"] == "Couldn't write the Windows registry /w/SYSTEM (reged exit code 1)."
+    assert (
+        document["error"]["message"]
+        == "Couldn't write the Windows registry /w/SYSTEM (reged exit code 1)."
+    )
 
 
 def test_json_environment_error(monkeypatch, capsys):
@@ -476,13 +493,20 @@ def test_json_environment_error(monkeypatch, capsys):
 
 
 def test_json_invalid_backup(monkeypatch, capsys):
-    target = FakeKeyStore("Windows", backup_error=InvalidBackupError("/etc/hostname isn't a Windows registry hive."))
+    target = FakeKeyStore(
+        "Windows", backup_error=InvalidBackupError("/etc/hostname isn't a Windows registry hive.")
+    )
     manager = BtSyncManager(source=FakeKeyStore("Linux"), target=target)
 
-    document, code, _ = run_json(monkeypatch, capsys, ["--win", "/test/windows", "--restore", "/etc/hostname"], manager)
+    document, code, _ = run_json(
+        monkeypatch, capsys, ["--win", "/test/windows", "--restore", "/etc/hostname"], manager
+    )
 
     assert code == 1
-    assert document["error"] == {"type": "invalid_backup", "message": "/etc/hostname isn't a Windows registry hive."}
+    assert document["error"] == {
+        "type": "invalid_backup",
+        "message": "/etc/hostname isn't a Windows registry hive.",
+    }
     assert "backup" not in document
 
 
@@ -495,5 +519,8 @@ def test_json_restore_dry_run(monkeypatch, capsys):
 
     assert code is None
     assert document["dry_run"] is True
-    assert document["backup"] == {"file": f"{app.DEFAULT_BACKUP_PATH}/SYSTEM-backup", "target": "/Windows/SYSTEM"}
+    assert document["backup"] == {
+        "file": f"{app.DEFAULT_BACKUP_PATH}/SYSTEM-backup",
+        "target": "/Windows/SYSTEM",
+    }
     assert document["restored"] == {"file": "/b/SYSTEM-1", "target": "/Windows/SYSTEM"}

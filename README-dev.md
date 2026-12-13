@@ -5,7 +5,7 @@ bt-dualboot: Development Guide
 
  * [pyenv](https://github.com/pyenv/pyenv#getting-pyenv) with locked Python version by `.python-version` (every testing/deployment tool should respect this version)
  * [docker engine](https://docs.docker.com/engine/install/)
- * [uv](https://docs.astral.sh/uv/getting-started/installation/) (installed automatically by `dev/bootstrap`)
+ * [uv](https://docs.astral.sh/uv/getting-started/installation/) (installed automatically by `dev/bootstrap`, which also installs the git hooks)
 
 
 ### Bootstrap
@@ -16,10 +16,27 @@ $ git clone git@github.com:vhrabar/bt-dualboot.git \
     && dev/bootstrap
 ```
 
+### Git hooks
+
+[prek](https://prek.j178.dev) runs the checks of CI before they reach it, configured in `.pre-commit-config.yaml`:
+
+```console
+$ uv sync --group dev && uv run prek install
+```
+
+* commit: file hygiene (whitespace, line endings, merge conflicts, large files, private keys, no commits to `main`), `ruff check --fix` and `ruff format` on the staged files, `uv.lock` up to date, and `CHANGELOG.md` in Keep a Changelog form
+* commit message: a conventional commit subject, kind of `fix(sync): match devices by (adapter, MAC, key kind) #42`
+* push: ruff on the whole repository, as CI runs it, and the unit tests
+
+```console
+$ uv run prek run --all-files                       # the commit hooks on every file
+$ uv run prek run --hook-stage manual integration   # the integration tests (Docker)
+```
+
 ### Usage
 
 ```sh
-$ dev/start-tests -w --pdb -x      # unit tests (tests/): watch on code changes, 
+$ dev/start-tests -w --pdb -x      # unit tests (tests/): watch on code changes,
                                    # drop to debugger on failure, skip tests after failure
 $ dev/start-tests --launcher-help  # checkout pytest_launcher help
 
@@ -31,7 +48,7 @@ $ dev/start-tests-integration --snapshot-update
 
 $ dev/start-tests-manual                     # spawn shell inside Docker container with prepared test set
 $ dev/start-tests-all                        # invoke unit & integration tests
-$ dev/start-tests-all --flags pre-release    # plus invoke pre-release environments like `pip install`, 
+$ dev/start-tests-all --flags pre-release    # plus invoke pre-release environments like `pip install`,
                                              # test over different Python versions and so on
 $ dev/start-windows-vm                       # boot real Windows in a VM to verify a sync
 $ dev/pre-release-all                        # overview issues prior release
@@ -351,12 +368,12 @@ NOTES:
 * invoke all tests including `--flags pre-release`
 
 
-### `dev/pre-release/lint-all`: 
+### `dev/pre-release/lint-all`:
 
 Invoke dry-run lints
 
 
-### `dev/pre-release/lint-*`: 
+### `dev/pre-release/lint-*`:
 
 Current approach is lint code:
 
@@ -384,5 +401,5 @@ $ uv publish --publish-url http://localhost:3141/user/private -u user -p userpas
 
 ```
 DEBUG=1 ./bt-dualboot         # force print verbose messages and artefacts
-sudo DEBUG=1 ./bt-dualboot    
+sudo DEBUG=1 ./bt-dualboot  
 ```

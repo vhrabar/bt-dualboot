@@ -43,7 +43,7 @@ resolve_cmd() {
 #   PROJECT_DIR=$(pwd)
 #   . $PROJECT_DIR/dev/helpers.sh
 #   pytest_launcher "$@"
-#   
+#
 #
 # @param --watch: start with --ptw
 # @param --shell: start bash after tests
@@ -58,7 +58,7 @@ pytest_launcher() {
   fl_virtual_env_does_not_met=0
 
   args_counter=$#
-  while [ $args_counter -ne 0 ]; do  
+  while [ $args_counter -ne 0 ]; do
     arg=$1
     shift
     args_counter=$((args_counter-1))
@@ -101,7 +101,7 @@ pytest_launcher() {
           next_arg=$1
           shift
           args_counter=$((args_counter-1))
-          
+
           case $next_arg in
             -*)
               set -- "$next_arg" "$@"

@@ -118,7 +118,7 @@ def test_unreadable_backup_is_rejected(registry, backup_path, monkeypatch):
 
     monkeypatch.setattr("builtins.open", failing_open)
 
-    with pytest.raises(InvalidBackupError, match="Couldn't read .*: Permission denied"):
+    with pytest.raises(InvalidBackupError, match=r"Couldn't read .*: Permission denied"):
         registry.check_backup(str(backup_path))
 
 
@@ -139,7 +139,9 @@ def test_failed_replace_keeps_hive_and_cleans_up(registry, hive_path, backup_pat
 
     monkeypatch.setattr(os, "replace", failing_replace)
 
-    with pytest.raises(RegistryError, match="Couldn't replace the Windows registry .*: Read-only file system"):
+    with pytest.raises(
+        RegistryError, match=r"Couldn't replace the Windows registry .*: Read-only file system"
+    ):
         registry.restore(str(backup_path), dry_run=False)
 
     assert hive_path.read_bytes() == before

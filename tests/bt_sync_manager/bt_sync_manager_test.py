@@ -1,7 +1,9 @@
 from pytest import fixture
+
+from bt_dualboot.bluetooth_device import BluetoothDevice
 from bt_dualboot.bt_sync_manager import BtSyncManager
 from bt_dualboot.bt_windows.key_store import WindowsKeyStore
-from bt_dualboot.bluetooth_device import BluetoothDevice
+from tests.bt_linux.shared_fixtures import *
 
 # EXPERIMENTAL:
 # import windows_registry_test fixtures
@@ -9,12 +11,9 @@ from bt_dualboot.bluetooth_device import BluetoothDevice
 #   which implies `tests.windows_registry.shared_fixtures`
 #   with it's `windows_registry_test/sample_data/`
 from tests.bt_windows.shared_fixtures import *
-from tests.bt_linux.shared_fixtures import *
-
 
 SAMPLE_PUSH_MAC1 = "C2:9E:1D:E2:3D:A5"
 SAMPLE_PUSH_MAC2 = "B8:94:A5:FD:F1:0A"
-
 
 
 def macs_of(devices):

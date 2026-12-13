@@ -1,7 +1,8 @@
 import os
 
-from .shared_fixtures import *
 from bt_dualboot.bt_linux.key_store import LinuxKeyStore
+
+from .shared_fixtures import *
 
 
 class TestLinuxKeyStore:
