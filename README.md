@@ -146,6 +146,26 @@ Tested on: Windows 10/11 and Ubuntu 25.10/26.04/26.10, Fedora 44/45 and Arch Lin
 
 ## Advanced usage
 
+### Import a Windows Classic bond into BlueZ
+
+Use this after pairing a Classic Bluetooth device in Windows when its earlier Classic bond still exists in BlueZ. Match the device and adapter across both systems. The Windows partition can be mounted read-only.
+
+Preview the update while BlueZ is running.
+
+```console
+sudo bt-dualboot --win /mnt/windows --pull C2:9E:1D:E2:3D:A5 --dry-run
+```
+
+Stop Bluetooth before importing so the daemon loads the updated key from disk when it starts again. On systems using systemd, run:
+
+```console
+sudo systemctl stop bluetooth.service
+sudo bt-dualboot --win /mnt/windows --pull C2:9E:1D:E2:3D:A5
+sudo systemctl start bluetooth.service
+```
+
+The command replaces the Classic link key inside that existing BlueZ device record. It backs up the original file under `/var/backup/bt-dualboot` with owner-only access. Use `--backup PATH` to choose another backup directory. To roll back, stop BlueZ, restore the reported backup to the reported info path with mode 0600, and start BlueZ again.
+
 ### --backup vs --no-backup
 
 The Windows Registry update is performed in a safe way using `chntpw/reged` without changing the Hive file's size (`reged -N -E`). Nevertheless, `chntpw` is an unofficial tool, so a backup is not a bad idea. The application performs it however you prefer.
@@ -259,6 +279,7 @@ The other keys appear only for the actions that ran:
 | `win_mounts` | list of strings | `--list-win-mounts`: the Windows partitions found |
 | `backup` | object | `--backup`, also before `--restore`: `file` is the backup, `target` the hive that was backed up |
 | `synced` | list of devices | `--sync`, `--sync-all`: the devices synced (with `--dry-run`, those that would be); empty when there was nothing to sync |
+| `imported` | object | `--pull`. Includes `device`, `target`, the `backup` path if one was created, and `changed` for a completed write. |
 | `restored` | object | `--restore`: `file` is the backup put back, `target` the hive |
 | `error` | object | The command failed: `type` and `message`, see below |
 
@@ -277,6 +298,7 @@ On an error the exit status is 1, and the document holds the results up to the e
 - `environment`: something needed is missing, kind of no Windows partition, no access to `/var/lib/bluetooth`, a read-only or hibernated Windows partition, or no `reged`
 - `registry`: the registry couldn't be read or written
 - `device_not_found`: a device given to `--sync` doesn't exist or is already synced
+- `bluez`: the BlueZ record could not be backed up or updated
 - `invalid_backup`: the file given to `--restore` isn't a backup of the hive
 
 Warnings are printed on stderr, so stdout always parses. An invalid command line still prints the usage on stderr and exits with status 2.
@@ -313,10 +335,10 @@ This application implements the approach suggested in this [comment](https://uni
 ```console
 $ bt-dualboot -h
 usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
-                   [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]] [--sync-all] [-n]
-                   [--restore FILE] [-b [path]]
+                   [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
+                   [--sync-all] [--pull MAC] [-n] [--restore FILE] [-b [path]]
 
-Sync bluetooth keys from Linux to Windows (v0.2.0)
+Sync Bluetooth pairing keys between Linux and Windows (v0.2.0)
 
 options:
   -h, --help            show this help message and exit
@@ -333,13 +355,16 @@ Sync keys:
   --win MOUNT           Windows mount point (advanced usage)
   --sync MAC [MAC ...]  [root required] sync specified device
   --sync-all            [root required] sync all paired devices
+  --pull MAC            [root required] import a Windows Classic link key into
+                        BlueZ
 
-Backup Windows Registry:
+Backup and restore:
   -n, --no-backup       process without backup
-  --restore FILE        [root required] restore a backup, backing up the current
-                        Registry first
+  --restore FILE        [root required] restore a backup, backing up the
+                        current Registry first
   -b [path], --backup [path]
-                        path to backup directory, default: /var/backup/bt-dualboot
+                        path to backup directory, default: /var/backup/bt-
+                        dualboot
 ```
 
 ## License

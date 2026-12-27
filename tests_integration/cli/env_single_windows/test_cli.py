@@ -172,12 +172,7 @@ def test_backup_without_sync(snapshot):
     cmd_opts = ["-l", "--backup"]
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         retcode, stderr = itemgetter("retcode", "stderr")(res)
-        assert (
-            stderr.find(
-                "--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options"
-            )
-            > 0
-        )
+        assert stderr.find("--backup/--no-backup requires --sync, --sync-all, --restore or --pull") > 0
         assert retcode == 2
 
 
@@ -186,12 +181,7 @@ def test_no_backup_without_sync(snapshot):
     cmd_opts = ["-l", "--no-backup"]
     for res in snapshot_cli_win(snapshot, cmd_opts, sudo=True):
         retcode, stderr = itemgetter("retcode", "stderr")(res)
-        assert (
-            stderr.find(
-                "--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options"
-            )
-            > 0
-        )
+        assert stderr.find("--backup/--no-backup requires --sync, --sync-all, --restore or --pull") > 0
         assert retcode == 2
 
 

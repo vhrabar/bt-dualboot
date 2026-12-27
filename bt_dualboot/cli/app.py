@@ -3,10 +3,12 @@ import re
 import shlex
 import sys
 from argparse import ArgumentParser, ArgumentTypeError
+from configparser import Error as ConfigParserError
 from contextlib import contextmanager
 
 from bt_dualboot.__meta__ import APP_NAME, __version__
-from bt_dualboot.bt_linux.key_store import LinuxKeyStore
+from bt_dualboot.bluetooth_device import BluetoothDevice
+from bt_dualboot.bt_linux.key_store import LinuxBondError, LinuxKeyStore
 from bt_dualboot.bt_sync_manager import BtSyncManager, DeviceNotFoundError
 from bt_dualboot.bt_windows.key_store import WindowsKeyStore
 from bt_dualboot.win_mount import locate_windows_mount_points
@@ -16,6 +18,7 @@ from .reporter import JsonReporter, TextReporter
 from .tools import (
     Halt,
     is_debug,
+    require_bluez_stopped,
     require_bt_dir_access,
     require_chntpw_package,
     require_linux,
@@ -39,13 +42,13 @@ def mac_str(argument_value):
 def _argv_parser():
     arg_parser = ArgumentParser(
         prog=APP_NAME,
-        description=f"Sync bluetooth keys from Linux to Windows (v{__version__})",
+        description=f"Sync Bluetooth pairing keys between Linux and Windows (v{__version__})",
     )
 
     # fmt: off
     args_list    = arg_parser.add_argument_group("List resources")
     args_sync    = arg_parser.add_argument_group("Sync keys")
-    args_backup  = arg_parser.add_argument_group("Backup Windows Registry")
+    args_backup  = arg_parser.add_argument_group("Backup and restore")
 
     arg_parser   .add_argument("--version",             help="print version",                                action="store_true")
     args_list    .add_argument("-l", "--list",          help="[root required] list bluetooth devices",        action="store_true")
@@ -57,6 +60,7 @@ def _argv_parser():
     args_sync    .add_argument("--win",                 help="Windows mount point (advanced usage)",          nargs=1,   metavar="MOUNT")
     args_sync    .add_argument("--sync",                help="[root required] sync specified device",         nargs="+", metavar="MAC", type=mac_str)
     args_sync    .add_argument("--sync-all",            help="[root required] sync all paired devices",       action="store_true")
+    args_sync    .add_argument("--pull",                help="[root required] import a Windows Classic link key into BlueZ", metavar="MAC", type=mac_str)
     args_backup  .add_argument("-n", "--no-backup",     help="process without backup",                        action="store_true")
     args_backup  .add_argument("--restore",             help="[root required] restore a backup, backing up the current Registry first",
                                                                                                               metavar="FILE")
@@ -253,6 +257,7 @@ class Application:
             self.opts.list
             or self.opts.sync is not None
             or self.opts.sync_all
+            or self.opts.pull is not None
             or self.opts.restore is not None
             or _opt_backup(self.opts.backup) is not None
         )
@@ -328,6 +333,52 @@ class Application:
         self.reporter.pushed(pushed, self.is_dry_run())
         self.reporter.sync_done(macs, self.is_dry_run())
 
+    def pull_classic(self, mac):
+        linux = LinuxKeyStore()
+        require_bt_dir_access(linux)
+        linux_adapters = {
+            device.adapter_mac
+            for device in linux.get_devices()
+            if device.mac == mac and device.kind == BluetoothDevice.KIND_CLASSIC
+        }
+        try:
+            self._windows_registry().require_clean_source()
+            matches = [
+                device
+                for device in self._windows_key_store().get_devices()
+                if device.mac == mac
+                and device.kind == BluetoothDevice.KIND_CLASSIC
+                and device.adapter_mac in linux_adapters
+            ]
+        except RegistryError as err:
+            raise Halt(str(err), "registry") from err
+        except (ConfigParserError, ValueError, OSError):
+            raise Halt("Couldn't read the Windows Bluetooth pairing records.", "registry") from None
+
+        if len(matches) != 1:
+            raise Halt(
+                f"Expected one matching Classic bond for {mac} on the same adapter in Windows and BlueZ.",
+                "device_not_found",
+            )
+
+        dry_run = self.is_dry_run()
+        if not dry_run:
+            require_bluez_stopped()
+        backup_path = _opt_backup(self.opts.backup)
+        if not isinstance(backup_path, str):
+            backup_path = DEFAULT_BACKUP_PATH
+        try:
+            target, backup, changed = linux.import_classic(matches[0], backup_path, dry_run=dry_run)
+        except LinuxBondError as err:
+            raise Halt(str(err), "bluez") from err
+        except OSError:
+            raise Halt(
+                "Couldn't back up or update the BlueZ record. Check permissions and any reported backup.",
+                "bluez",
+            ) from None
+
+        self.reporter.imported(matches[0], target, backup, changed, dry_run)
+
     def sync_all(self):
         sync_manager = self._sync_manager()
         with sync_manager.no_cache():
@@ -352,6 +403,10 @@ class Application:
 
         if self.opts.restore is not None:
             self.check_restore(self.opts.restore)
+
+        if self.opts.pull is not None:
+            self.pull_classic(self.opts.pull)
+            return
 
         if self._writes_windows():
             # before the backup: a backup of a hive that can't be written is of no use
@@ -405,6 +460,7 @@ def parse_argv():
         "sync_all": False,
         "sync": None,
         "restore": None,
+        "pull": None,
     }
     # fmt: on
 
@@ -428,6 +484,14 @@ def parse_argv():
 
     is_sync = opts.sync_all is True or opts.sync is not None
     is_restore = opts.restore is not None
+    is_pull = opts.pull is not None
+
+    if is_pull and (is_sync or is_restore or opts.list or opts.list_win_mounts or opts.bot):
+        parser.error("use --pull as a separate action; use --json for machine-readable output")
+    if is_pull and opts.no_backup:
+        parser.error("--pull always backs up the BlueZ record before changing it")
+    if is_pull and is_debug():
+        parser.error("unset DEBUG before using --pull to keep pairing keys out of diagnostic output")
 
     if is_restore and (is_sync or opts.list):
         parser.error("`--restore` can't be used alongside with `-l`, `--sync` or `--sync-all`")
@@ -439,10 +503,8 @@ def parse_argv():
 
     is_backup_concern = opts.no_backup is True or opt_backup is not None
 
-    if is_backup_concern and not (is_sync or is_restore):
-        parser.error(
-            "--backup/--no-backup options makes sense only with --sync/--sync-all/--restore options"
-        )
+    if is_backup_concern and not (is_sync or is_restore or is_pull):
+        parser.error("--backup/--no-backup requires --sync, --sync-all, --restore or --pull")
 
     if is_sync and not is_backup_concern:
         msg = f"""Neither backup option given!\n

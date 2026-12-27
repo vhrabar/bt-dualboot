@@ -4,9 +4,9 @@ STDOUT:
 =======
 usage: bt-dualboot [-h] [--version] [-l] [--list-win-mounts] [--json] [--bot]
                    [--dry-run] [--win MOUNT] [--sync MAC [MAC ...]]
-                   [--sync-all] [-n] [--restore FILE] [-b [path]]
+                   [--sync-all] [--pull MAC] [-n] [--restore FILE] [-b [path]]
 
-Sync bluetooth keys from Linux to Windows (v{VERSION})
+Sync Bluetooth pairing keys between Linux and Windows (v{VERSION})
 
 options:
   -h, --help            show this help message and exit
@@ -23,8 +23,10 @@ Sync keys:
   --win MOUNT           Windows mount point (advanced usage)
   --sync MAC [MAC ...]  [root required] sync specified device
   --sync-all            [root required] sync all paired devices
+  --pull MAC            [root required] import a Windows Classic link key into
+                        BlueZ
 
-Backup Windows Registry:
+Backup and restore:
   -n, --no-backup       process without backup
   --restore FILE        [root required] restore a backup, backing up the
                         current Registry first

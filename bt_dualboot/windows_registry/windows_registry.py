@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 from configparser import ConfigParser
@@ -352,7 +353,18 @@ class WindowsRegistry:
             self._current_control_set = self._read_current_control_set()
         return self._current_control_set
 
-    def _read_current_control_set(self):
+    def require_clean_source(self):
+        """Verify the offline hive before using it as the source of a BlueZ import."""
+        with open(self._registry_file(), "rb") as hive:
+            header = hive.read(12)
+        if len(header) != 12:
+            raise RegistryError("The Windows SYSTEM hive header is incomplete.")
+        magic, primary_sequence, secondary_sequence = struct.unpack("<4sII", header)
+        if magic != HIVE_SIGNATURE or primary_sequence != secondary_sequence:
+            raise RegistryError("The Windows SYSTEM hive is invalid or requires recovery.")
+        self._current_control_set = self._read_current_control_set(strict=True)
+
+    def _read_current_control_set(self, strict=False):
         select = self.export_as_config("Select")
         # ConfigParser lower-cases option names; reged keeps the quotes
         current = select.get(self.with_prefix("Select"), '"current"', fallback=None)
@@ -360,6 +372,8 @@ class WindowsRegistry:
         match = re.fullmatch(r"dword:([0-9a-fA-F]{8})", current or "")
         number = int(match.group(1), 16) if match is not None else 0
         if not 1 <= number <= 999:
+            if strict:
+                raise RegistryError("Couldn't determine the active ControlSet for Windows.")
             warn(
                 f"Couldn't read the active ControlSet (Select\\Current={current}) "
                 f"from {self._registry_file()}, using {FALLBACK_CONTROL_SET}."

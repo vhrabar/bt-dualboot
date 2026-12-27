@@ -15,6 +15,8 @@ bt\-dualboot \- sync Bluetooth pairing keys from Linux to Windows
 .RB [ \-\-sync
 .IR MAC .\|.\|.\&]
 .RB [ \-\-sync\-all ]
+.RB [ \-\-pull
+.IR MAC ]
 .RB [ \-n ]
 .RB [ \-\-restore
 .IR FILE ]
@@ -37,7 +39,8 @@ Devices must already be paired in both systems: Windows stores a device only
 when it has been paired there, and this tool updates existing entries rather
 than creating them.
 .PP
-The Windows partition must be mounted with write access, and the registry is
+For Linux-to-Windows synchronization the Windows partition needs write access.
+The registry is
 edited through
 .BR reged (8)
 from the chntpw package, which preserves the size of the hive.
@@ -94,10 +97,16 @@ left out. Requires root.
 .TP
 .B \-\-sync\-all
 Sync every paired device that is available for sync. Requires root.
-.SS Backup of the Windows registry
+.TP
+.BI \-\-pull " MAC"
+Import the Windows Classic link key for one existing BlueZ bond on the same
+adapter. The Windows partition can be read-only. Stop bluetoothd before the
+import and start it again afterwards. A private copy of the BlueZ info file
+is saved before the change. Requires root.
+.SS Backup and restore
 .TP
 .B \-b, \-\-backup " [path]"
-Back up the Windows registry hive before writing to it. Without
+Back up the Windows hive or BlueZ info file before changing it. Without
 .I path
 the backup is written to
 .IR /var/backup/bt\-dualboot .

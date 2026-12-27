@@ -1,6 +1,7 @@
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 from itertools import repeat
 
@@ -52,6 +53,37 @@ def require_bt_dir_access(linux_key_store):
     invariant_and_halt(
         len(linux_key_store.get_devices_paths()) == 0,
         f"No Bluetooth devices found!\nCheck if your user have access to {linux_key_store.bt_dir} and at least one device paired. Try use sudo.",
+    )
+
+
+def require_bluez_stopped():
+    """Check the BlueZ D-Bus name without activating the daemon."""
+    try:
+        state = subprocess.run(
+            [
+                "busctl",
+                "--system",
+                "call",
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                "s",
+                "org.bluez",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        raise Halt(
+            "Couldn't verify that bluetoothd is stopped (requires busctl and the system bus)."
+        ) from err
+
+    invariant_and_halt(
+        state != "b false",
+        "Stop bluetoothd before importing a bond, then start it again after the import.",
     )
 
 

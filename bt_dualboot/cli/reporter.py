@@ -111,6 +111,15 @@ class TextReporter:
     def nothing_to_sync(self):
         print("Nothing to sync")
 
+    def imported(self, device, target, backup, changed, dry_run):
+        if not changed:
+            print(f"The Classic link key for {device.mac} already matches.")
+        elif dry_run:
+            print(f"> DRY RUN: import the Windows Classic link key for {device.mac} into {target}")
+        else:
+            print(f"Imported the Windows Classic link key for {device.mac} into {target}.")
+            print(f"Previous BlueZ record: {backup}")
+
     def restored(self, backup_file, target_file, dry_run):
         heading = ["RESTORE"]
         if dry_run:
@@ -197,6 +206,14 @@ class JsonReporter:
 
     def nothing_to_sync(self):
         self.document["synced"] = []
+
+    def imported(self, device, target, backup, changed, dry_run):
+        self.document["imported"] = {
+            "device": device_dict(device),
+            "target": str(target),
+            "backup": str(backup) if backup is not None else None,
+            "changed": changed and not dry_run,
+        }
 
     def restored(self, backup_file, target_file, dry_run):
         self.document["restored"] = {"file": backup_file, "target": target_file}

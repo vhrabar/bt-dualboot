@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Import a Windows Classic link key into an existing BlueZ bond with an optional dry run and a private backup before every write.
+
 ## [0.2.0] - 2026-12-13
 
 ### Security
